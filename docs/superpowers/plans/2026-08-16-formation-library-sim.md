@@ -67,7 +67,7 @@ việc.
 
 **Files:**
 - Create: `Assets/Ctxd/Battle/Sim/FormationLibrary.cs`
-- Modify: `Assets/Ctxd/Battle/Sim/Formation.cs` (class `Group`)
+- Modify: `Assets/Ctxd/Battle/Sim/Formation.cs` (class `Group`, class `Row`)
 - Test: `Tests/CtxdSim.Tests/FormationLibraryTests.cs`
 
 **Interfaces:**
@@ -76,7 +76,7 @@ việc.
   (fields `Id, Name, Desc, NormalAtkMult, NormalDefMult, TacticAtkMult, TacticDefMult,
   FavouredTroops, Cells`), `Ctxd.Battle.Sim.FormationLibrary` (methods
   `void Add(FormationSpec)`, `FormationSpec Get(string id)`, property `int Count`).
-  `Group` thêm `float Ox, Oy; bool Neo; float? Ex, Ey;`
+  `Group` thêm `float Ox, Oy; bool Neo; float? Ex, Ey;`. `Row` thêm `bool Free;`
 
 - [ ] **Bước 1: Viết test thất bại**
 
@@ -135,6 +135,7 @@ namespace Ctxd.Tests
             Assert.False(g.Neo);
             Assert.Null(g.Ex);
             Assert.Null(g.Ey);
+            Assert.False(new Row().Free);   // hàng dựng kiểu cũ KHÔNG phải data-driven
         }
 
         [Fact]
@@ -251,6 +252,15 @@ Sửa `Assets/Ctxd/Battle/Sim/Formation.cs` — thêm vào cuối class `Group`,
         public float? Ex, Ey;
 ```
 
+Và thêm vào class `Row` (ngay dưới `public RowShape Shape = RowShape.HangNgang;`):
+
+```csharp
+        /// <summary>true = hàng này dựng từ THƯ VIỆN (ô có toạ độ) → client đặt quân theo Ox/Oy,
+        /// bỏ qua hoàn toàn <see cref="Shape"/>. Cờ tường minh, KHÔNG suy ra bằng cách dò offset khác 0:
+        /// một ô đặt đúng gốc {X:0,Y:0} là hợp lệ (tướng một hình đơn) và sẽ bị nhận nhầm.</summary>
+        public bool Free;
+```
+
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj --filter FullyQualifiedName~FormationLibraryTests`
@@ -301,6 +311,8 @@ Thêm vào `Tests/CtxdSim.Tests/FormationLibraryTests.cs` (trong cùng class):
             var rows = FormationBuilder.FromCells(ChuV(), 10000, TroopType.ThuongBinh);
 
             Assert.Equal(2, rows.Count);
+            Assert.True(rows[0].Free);        // hàng dựng từ thư viện → client dùng toạ độ
+            Assert.True(rows[1].Free);
             Assert.Equal(3, rows[0].Groups.Count);
             Assert.Equal(2, rows[1].Groups.Count);
             // ô cùng hàng giữ đúng thứ tự khai báo
@@ -433,7 +445,7 @@ sau `FromLayout` (trước `NewGroup`):
                 var c = cells[i];
                 if (!byRow.TryGetValue(c.Row, out var row))
                 {
-                    row = new Row();
+                    row = new Row { Free = true };   // đánh dấu: client đặt quân theo toạ độ
                     byRow[c.Row] = row;
                     order.Add(c.Row);
                 }
@@ -476,7 +488,9 @@ sau `FromLayout` (trước `NewGroup`):
             for (int i = 0; i < n; i++)
             {
                 double w = cells[i].Weight > 0f ? cells[i].Weight : 1f;
-                outv[i] = Math.Max(1, (int)(totalTroops * (w / totalW)));
+                // LÀM TRÒN, không cắt cụt: 3000 × (2/3) ra 1999.9999999999998, cắt cụt sẽ thành 1999
+                // và tỉ trọng 2:1 người dùng gõ vào lại hiện ra 2001:999.
+                outv[i] = Math.Max(1, (int)Math.Round(totalTroops * (w / totalW)));
                 assigned += outv[i];
             }
             // Dồn phần dư/thiếu vào ô ĐẦU để tổng luôn khớp TroopCapacity và kết quả tất định.
@@ -597,7 +611,7 @@ git commit -m "test(sim): chốt hợp đồng chia binh theo tỉ trọng Weigh
 
 **Interfaces:**
 - Consumes: `Group.Ox/Oy/Neo/Ex/Ey` (Task 1)
-- Produces: `GroupSnapshot.Ox, Oy, Neo, Ex, Ey`
+- Produces: `GroupSnapshot.Ox, Oy, Neo, Ex, Ey`; `RowSnapshot.Free`
 
 - [ ] **Bước 1: Viết test thất bại**
 
@@ -621,7 +635,7 @@ namespace Ctxd.Tests
             spec.Cells.Add(new FormationCell { X = 2.4f, Y = 0f, Row = 0, Neo = true });
 
             var rows = FormationBuilder.FromCells(spec, 4000, TroopType.KyBinh);
-            var snap = new RowSnapshot();
+            var snap = new RowSnapshot { Free = rows[0].Free };
             foreach (var g in rows[0].Groups)
                 snap.Groups.Add(new GroupSnapshot
                 {
@@ -632,6 +646,7 @@ namespace Ctxd.Tests
 
             var back = Wire.Deserialize<RowSnapshot>(Wire.Serialize(snap));
 
+            Assert.True(back.Free);            // cờ data-driven phải sống sót qua wire
             Assert.Equal(-1.25f, back.Groups[0].Ox);
             Assert.Equal(0.5f,   back.Groups[0].Oy);
             Assert.Equal(-0.75f, back.Groups[0].Ex);
@@ -657,6 +672,9 @@ namespace Ctxd.Tests
             Assert.DoesNotContain("\"Neo\"", json);
             Assert.DoesNotContain("\"Ex\"", json);
             Assert.DoesNotContain("\"Ey\"", json);
+
+            // hàng dựng kiểu cũ cũng không được sinh thêm khoá nào
+            Assert.DoesNotContain("\"Free\"", Wire.Serialize(new RowSnapshot()));
         }
     }
 }
@@ -681,11 +699,24 @@ Sửa `Assets/Ctxd/Battle/Sim/Net/Snapshots.cs`, thêm vào cuối class `GroupS
         public float? Ex, Ey;
 ```
 
+Và thêm vào class `RowSnapshot` (cùng file, ngay dưới `public RowShape Shape;`):
+
+```csharp
+        /// <summary>true = hàng dựng từ thư viện đội hình → client đặt quân theo Ox/Oy, bỏ qua Shape.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Free;
+```
+
 Sửa hàm dựng `GroupSnapshot` từ `Group` (tìm chỗ `RowsFrom` / nơi map `Group` →
 `GroupSnapshot` trong cùng file) để chép 5 trường mới:
 
 ```csharp
                 Ox = g.Ox, Oy = g.Oy, Neo = g.Neo, Ex = g.Ex, Ey = g.Ey,
+```
+
+và ở chỗ map `Row` → `RowSnapshot` (cùng hàm `RowsFrom`) chép thêm:
+
+```csharp
+                Free = row.Free,
 ```
 
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
@@ -1390,6 +1421,7 @@ Trong `ApplyStateInternal`, thay khối dòng 158-166:
                 int s = 0;
                 // Ô NEO không chiếm slot chiều sâu (đứng bên hông) — giống hàng cánh của đường cũ.
                 foreach (var g in snap.Formation[r].Groups) if (!g.Neo) s += g.Soldiers;
+                // (hàng data-driven toàn ô Neo → s = 0 → không vào rowSlotOf; mọi chỗ tra phải TryGetValue)
                 if (s > 0) { rowSlotOf[r] = slot; slot++; }
             }
 ```
@@ -1400,11 +1432,12 @@ Thay khối dòng 183-205 (từ `bool wing = …` tới hết `else { … }`):
 
 ```csharp
                     // ── Đội hình DATA-DRIVEN: chỗ đứng do dữ liệu quyết, bỏ qua hoàn toàn nhánh enum. ──
-                    bool hasOffset = g.Neo || g.Ox != 0f || g.Oy != 0f || g.Ex.HasValue || g.Ey.HasValue;
+                    // Nhận diện bằng CỜ row.Free, KHÔNG dò offset khác 0: {X:0,Y:0} là toạ độ hợp lệ
+                    // (tướng một hình đơn đứng giữa) và sẽ bị nhận nhầm là "chưa khai".
                     int rowSlot;
                     Vector2 target;
                     bool arc = false;
-                    if (hasOffset)
+                    if (row.Free)
                     {
                         // TryGetValue chứ KHÔNG rowSlotOf[r]: hàng toàn ô Neo không có slot → tra thẳng sẽ ném lỗi.
                         rowSlot = (!g.Neo && rowSlotOf.TryGetValue(r, out var s0)) ? s0 : 0;
