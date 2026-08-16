@@ -92,13 +92,16 @@ namespace Ctxd.UI
             return Load("warBuff/1");
         }
 
-        // SkillId roster → ảnh thư pháp warSkillName. RỖNG CÓ CHỦ ĐÍCH: OCR thư pháp không đủ tin cậy;
-        // các ảnh đã xác minh bằng mắt (5=Phi Vũ, 6=Mãnh Công, 7=Đột Kích, 10=Thương Lâm Tiễn Vũ) đều
-        // KHÔNG trùng chiến pháp roster hiện có → pop chạy nhánh text với TacticName server gửi.
-        // Khi xác minh thêm ảnh nào, thêm entry ["<skillId>"] = "warSkillName/<n>" là ăn ngay.
-        static readonly Dictionary<string, string> SkillNameMap = new Dictionary<string, string>();
-        public static Sprite SkillNamePic(string skillId)
-            => (skillId != null && SkillNameMap.TryGetValue(skillId, out var k)) ? Load(k) : null;
+        // Ảnh thư pháp tên chiêu: tra theo TÊN chiến pháp, không theo id — thứ tự id ảnh trong kho
+        // KHÔNG khớp bảng tactic gốc. Bảng tên→ảnh nằm ở Sim.SkillCutscene (thuần, có test).
+        public static Sprite SkillNamePic(string tacticName)
+        {
+            var key = Battle.Sim.SkillCutscene.SkillNameArtKey(tacticName);
+            return key != null ? Load(key) : null;
+        }
+
+        /// <summary>Nền dải banner cutscene chiến pháp — `sprite/eff/Recruit/{1,3,5,7,9,11}.png`.</summary>
+        public static Sprite SkillBanner(int index) => Load($"eff/Recruit/{index}");
 
         public static string FormatTroops(int cur, int max)
         {

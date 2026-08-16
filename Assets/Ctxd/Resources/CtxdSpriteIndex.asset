@@ -1265,3 +1265,15 @@ MonoBehaviour:
     ResPath: sprite/warBG/9_f4730473a6382964
   - Key: warBG/silkMap
     ResPath: sprite/warBG/silkMap_bd1ac9df97fd9b16
+  - Key: eff/Recruit/1
+    ResPath: sprite/eff/Recruit/1
+  - Key: eff/Recruit/11
+    ResPath: sprite/eff/Recruit/11
+  - Key: eff/Recruit/3
+    ResPath: sprite/eff/Recruit/3
+  - Key: eff/Recruit/5
+    ResPath: sprite/eff/Recruit/5
+  - Key: eff/Recruit/7
+    ResPath: sprite/eff/Recruit/7
+  - Key: eff/Recruit/9
+    ResPath: sprite/eff/Recruit/9

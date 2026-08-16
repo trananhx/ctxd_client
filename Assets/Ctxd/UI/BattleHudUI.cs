@@ -62,6 +62,15 @@ namespace Ctxd.UI
         [SerializeField] private Image _skillPopImage;
         [SerializeField] private TMP_Text _skillPopText;
 
+        [Header("Cutscene chiến pháp (dải banner ngang)")]
+        [SerializeField] private CanvasGroup _cutGroup;
+        [SerializeField] private Image _cutBg;              // nền eff/Recruit/{n} — lật ngang khi phe Thủ ra chiêu
+        [SerializeField] private RectTransform _cutContent; // cụm chữ + chân dung, nằm trong vùng ĐEN của nền
+        [SerializeField] private Image _cutPortrait;        // chân dung tướng, trượt vào như bust game gốc
+        [SerializeField] private TMP_Text _cutGeneral;      // "Triệu Vân"
+        [SerializeField] private Image _cutSkillPic;        // thư pháp tên chiêu (kho warSkillName)
+        [SerializeField] private TMP_Text _cutSkillText;    // fallback khi kho chưa có ảnh chiêu đó
+
         [Header("Stance wheel")]
         [SerializeField] private Button _dotKich;
         [SerializeField] private Button _tanCong;
@@ -72,6 +81,7 @@ namespace Ctxd.UI
         private string _offPortraitId, _defPortraitId;   // tránh tra art lại mỗi snapshot
         private bool _giacWasOn;
         private Tween _skillPopTween;
+        private Tween _cutTween;
         private bool _stanceLocked;                       // [theo lượt] đã gửi lệnh — chờ hết turn mới mở
         private bool _lastCanCast;                        // trạng thái nộ gần nhất (kết hợp với khoá lượt cho GIÁC)
 
@@ -85,6 +95,7 @@ namespace Ctxd.UI
             if (_giac != null) _giac.interactable = false;   // mờ tới khi nộ đủ
             if (_bannerGroup != null) _bannerGroup.alpha = 0f;
             if (_skillPopGroup != null) _skillPopGroup.alpha = 0f;
+            if (_cutGroup != null) _cutGroup.alpha = 0f;
             return UniTask.CompletedTask;
         }
 
@@ -259,7 +270,7 @@ namespace Ctxd.UI
         public void ShowSkillName(string skillId, string skillName)
         {
             if (_skillPopGroup == null) return;
-            var pic = CtxdArt.SkillNamePic(skillId);
+            var pic = CtxdArt.SkillNamePic(skillName);
             if (_skillPopImage != null)
             {
                 _skillPopImage.sprite = pic;
@@ -281,6 +292,64 @@ namespace Ctxd.UI
                 .Join(rt.DOScale(1f, 0.25f).SetEase(Ease.OutBack))
                 .AppendInterval(1.1f)
                 .Append(_skillPopGroup.DOFade(0f, 0.3f));
+        }
+
+        /// <summary>
+        /// Cutscene chiến pháp — dựng lại pha trình diễn của game gốc (`stategyEffect.lua:532-607`):
+        /// dải banner ngang ập vào giữa màn, chân dung tướng trượt vào vùng đen (bust gốc chạy 50px/0.5s),
+        /// tên tướng + thư pháp tên chiêu viết lên đó, giữ 1.3s rồi tan để FX chiêu chạy tiếp.
+        /// Phe Thủ ra chiêu thì dải LẬT ngang — hệt `setFlipX(true)` khi side == "def".
+        /// </summary>
+        public void ShowSkillCutscene(string generalName, string generalId, string tacticName,
+                                      TacticEffectKind kind, bool awakened, bool fromOffense)
+        {
+            if (_cutGroup == null) { ShowSkillName(null, tacticName); return; }   // prefab chưa bake → pop cũ
+
+            if (_cutBg != null)
+            {
+                var bg = CtxdArt.SkillBanner(SkillCutscene.BannerIndex(kind, awakened));
+                _cutBg.sprite = bg;
+                _cutBg.enabled = bg != null;
+                _cutBg.rectTransform.localScale = new Vector3(fromOffense ? 1f : -1f, 1f, 1f);
+            }
+
+            // Vùng ĐEN của dải nằm đối diện tranh trận — lật dải thì cụm chữ phải đổi bên theo.
+            float side = fromOffense ? 1f : -1f;
+            float restX = 36f * side;
+            if (_cutContent != null)
+            {
+                var a = new Vector2(fromOffense ? 0f : 1f, 0.5f);
+                _cutContent.anchorMin = _cutContent.anchorMax = _cutContent.pivot = a;
+            }
+
+            if (_cutPortrait != null)
+            {
+                var por = CtxdArt.Portrait(generalId);
+                _cutPortrait.sprite = por;
+                _cutPortrait.enabled = por != null;
+            }
+            if (_cutGeneral != null) _cutGeneral.text = generalName ?? "";
+
+            // Thư pháp tên chiêu nếu kho có, không thì chữ thường — luôn đọc được tên chiêu.
+            var pic = CtxdArt.SkillNamePic(tacticName);
+            if (_cutSkillPic != null)
+            {
+                _cutSkillPic.sprite = pic;
+                _cutSkillPic.enabled = pic != null;
+                _cutSkillPic.preserveAspect = true;
+            }
+            if (_cutSkillText != null)
+            {
+                _cutSkillText.gameObject.SetActive(pic == null);
+                if (pic == null) _cutSkillText.text = tacticName ?? "";
+            }
+
+            _cutTween?.Kill();
+            _cutGroup.alpha = 0f;
+            if (_cutContent != null) _cutContent.anchoredPosition = new Vector2(restX - 50f * side, 0f);
+            var seq = DOTween.Sequence().Append(_cutGroup.DOFade(1f, 0.18f));
+            if (_cutContent != null) seq.Join(_cutContent.DOAnchorPosX(restX, 0.5f).SetEase(Ease.OutCubic));
+            _cutTween = seq.AppendInterval(1.3f).Append(_cutGroup.DOFade(0f, 0.3f));
         }
 
         public void ShowBanner(string text, float dur)
