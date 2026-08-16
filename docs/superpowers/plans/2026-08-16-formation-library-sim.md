@@ -12,7 +12,7 @@ cần sửa JSON, không sửa code.
 (giữ được hành vi hàng sau dồn lên) và `EX`/`EY` là chỗ đứng khi giáp lá cà. Server
 dựng `List<Row>` từ ô, gắn offset lên `Group`; wire chở thêm 5 trường mặc-định-rỗng;
 client đọc offset thì bỏ qua nhánh enum cũ. Hàng logic (`Row`) tách rời chỗ đứng nên
-**sim không đổi hành vi** — 141 test hiện có là lưới an toàn.
+**sim không đổi hành vi** — 121 test hiện có là lưới an toàn.
 
 **Tech Stack:** C# (net8.0 cho sim/server, Unity 6000.2.8f1 cho client), xUnit,
 Newtonsoft.Json.
@@ -22,8 +22,11 @@ Newtonsoft.Json.
 ## Ràng buộc toàn cục
 
 - **Mốc chuẩn:** `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj` phải **luôn**
-  xanh. Đầu kế hoạch: **141 test** (đo trên main @5d074b7, sau commit cutscene chiến pháp
-  của phiên khác). Không được để đỏ qua đêm.
+  xanh. Mốc chuẩn trên `main` @67c7897: **121 test**. Không được để đỏ qua đêm.
+- **Nghiệm thu test đọc theo ĐỘ TĂNG, không theo con số tuyệt đối.** Mỗi task ghi rõ
+  "tăng đúng +N". Con số tuyệt đối trong ngoặc chỉ để tham khảo và đã sai 2 lần vì nhánh
+  nền dịch chuyển — nếu tổng lệch nhưng ĐỘ TĂNG đúng và 0 FAIL thì task vẫn đạt; hãy báo
+  lại con số thật thay vì cố sửa cho khớp.
 - **Wire là append-only.** Không đổi thứ tự/giá trị enum đã có. Không đổi
   `JsonSerializerSettings` toàn cục của `Wire` (`NullValueHandling.Ignore`,
   `Formatting.None`) — chỉ dùng `[JsonProperty(DefaultValueHandling = …)]` **theo từng
@@ -267,7 +270,7 @@ Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj --filter FullyQual
 Kỳ vọng: 5 test PASS.
 
 Rồi chạy toàn bộ: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 146 PASS (141 cũ + 5 mới), 0 FAIL.
+Kỳ vọng: 0 FAIL, tổng test **tăng đúng +5** (121 → 126).
 
 - [ ] **Bước 5: Commit**
 
@@ -525,7 +528,7 @@ sau `FromLayout` (trước `NewGroup`):
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 152 PASS (146 + 6 mới), 0 FAIL.
+Kỳ vọng: 0 FAIL, tổng test **tăng đúng +6** (126 → 132).
 
 - [ ] **Bước 5: Commit**
 
@@ -591,7 +594,7 @@ test**. Tách riêng vì đây là hợp đồng dễ vỡ nhất khi ai đó t�
 - [ ] **Bước 2: Chạy test**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj --filter FullyQualifiedName~FormationLibraryTests`
-Kỳ vọng: PASS (`SplitTroops` ở Task 2 đã cài đủ). **Nếu ĐỎ** thì sửa `SplitTroops`,
+Kỳ vọng: 0 FAIL, tổng test **tăng đúng +3** (132 → 135). **Nếu ĐỎ** thì sửa `SplitTroops`,
 không sửa test — con số trong test là hợp đồng.
 
 - [ ] **Bước 3: Commit**
@@ -722,7 +725,7 @@ và ở chỗ map `Row` → `RowSnapshot` (cùng hàm `RowsFrom`) chép thêm:
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 157 PASS (152 + 3 của Task 3 + 2 mới), 0 FAIL. **Đặc biệt kiểm** các test wire cũ
+Kỳ vọng: 0 FAIL, tổng test **tăng đúng +2** (135 → 137). **Đặc biệt kiểm** các test wire cũ
 (`FormationShapeTests`, `PersistentFxTests`) vẫn xanh.
 
 - [ ] **Bước 5: Commit**
@@ -1041,7 +1044,7 @@ Tạo `Server/data/formations.json` (tối thiểu — 4 preset sinh ở Task 7)
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 160 PASS, 0 FAIL.
+Kỳ vọng: 0 FAIL, tổng test **tăng đúng +3** (137 → 140).
 
 Rồi chạy tự kiểm của server: `dotnet run --project Server/CtxdServer.csproj -- selftest`
 Kỳ vọng: chạy xong không lỗi, có dòng `[server] nạp 1 đội hình từ …formations.json.`
@@ -1130,7 +1133,7 @@ Thay hàm rỗng ở Task 5 trong `Server/ScenarioLoader.cs`:
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 162 PASS, 0 FAIL.
+Kỳ vọng: 0 FAIL, tổng test **tăng đúng +2** (140 → 142).
 
 - [ ] **Bước 5: Commit**
 
@@ -1341,7 +1344,7 @@ Thêm vào cuối `Server/FormationLoader.cs` (trong namespace `Ctxd.Server`):
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 167 PASS, 0 FAIL.
+Kỳ vọng: 0 FAIL, tổng test **tăng đúng +5** (142 → 147).
 
 - [ ] **Bước 5: Ghi 4 preset vào `formations.json`**
 
