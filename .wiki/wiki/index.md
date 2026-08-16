@@ -53,6 +53,7 @@ Master catalog. Read first to find relevant pages. Project = recreation of **Cô
 - [[technical/single-figure-unit]] — Tướng đơn cỡ lớn (boss): 5 khoá JSON server (GroupsPerRow/SpriteCols/SpriteRows/UnitScale/VisualId)
 - [[technical/battle-fx-system]] — Hệ FX trận 2 kênh vòng đời (một-phát vs bền-theo-hiệp), client data-driven; thanh máu chia ngăn, va chạm đổi hàng, đổi hình giữa trận
 - [[technical/game-flow-navigation]] — Luồng điều hướng Lobby→ChọnTướng→ChọnMàn→Đánh→Kết quả (GameFlowController + LuzartUI)
+- [[technical/skill-cutscene-2026-08-16]] — Cutscene chiến pháp: dải banner ngang (6 nền `eff/Recruit`) + chân dung + thư pháp tên chiêu; hai nhánh trình diễn của game gốc
 
 ## Decisions
 - [[decisions/battle-visual-grammar-2026-07-27]] — Thanh máu per-nhóm màu theo phe; bake 303 prefab FX gương cây sprite; tách FX đòn-đánh (bên bị đánh) vs buff/thế-trận (dưới chân bên mình)

@@ -124,6 +124,38 @@ namespace Ctxd.EditorTools
             var popTxt = Text("Txt", popRt, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(620, 150), 60, "", CtxdPalette.SkillPop);
             var ptRt = (RectTransform)popTxt.transform; ptRt.anchorMin = Vector2.zero; ptRt.anchorMax = Vector2.one; ptRt.offsetMin = Vector2.zero; ptRt.offsetMax = Vector2.zero;
 
+            // Cutscene chiến pháp: dải banner ngang giữa màn (nền eff/Recruit — tranh trận một bên,
+            // vùng đen bên kia để viết chữ). Bám bố cục game gốc: chân dung + tên tướng + tên chiêu
+            // nằm TRONG vùng đen, dải lật ngang khi phe Thủ ra chiêu.
+            // Khung 1400x394 ≈ tỉ lệ dải gốc (899x243 / 831x243). preserveAspect=false có CHỦ ĐÍCH: 6 nền có
+            // 2 tỉ lệ khác nhau, để fit thì mép dải xê dịch và cụm chữ hết nằm gọn trong vùng đen — giãn <5%
+            // không nhìn ra, đổi lại bố cục đứng yên với cả 6 nền.
+            var cutRt = NewRect("SkillCut", rt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 40), new Vector2(1400, 394));
+            var cutGroup = cutRt.gameObject.AddComponent<CanvasGroup>();
+            cutGroup.blocksRaycasts = false; cutGroup.interactable = false;
+            var cutBgRt = NewRect("Bg", cutRt, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            var cutBg = cutBgRt.gameObject.AddComponent<Image>();
+            cutBg.sprite = SkinIndexForge.FindSprite("eff/Recruit", "1");
+            cutBg.preserveAspect = false; cutBg.raycastTarget = false;
+            cutBg.enabled = cutBg.sprite != null;
+
+            // Cụm chữ neo vào MÉP (trái cho phe Công) — runtime đổi anchor sang phải khi phe Thủ ra chiêu.
+            var cutContent = NewRect("Content", cutRt, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(36, 0), new Vector2(660, 240));
+            var cutPorRt = NewRect("Portrait", cutContent, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(18, -6), new Vector2(172, 200));
+            var cutPor = cutPorRt.gameObject.AddComponent<Image>();
+            cutPor.preserveAspect = true; cutPor.raycastTarget = false; cutPor.enabled = false;
+            var cutGen = TextIn("General", cutContent, new Vector2(430, 54), new Vector2(-20, 50), 34, "", CtxdPalette.TxtTitle, TextAlignmentOptions.Left);
+            var cgRt = (RectTransform)cutGen.transform;
+            cgRt.anchorMin = cgRt.anchorMax = cgRt.pivot = new Vector2(0, 0.5f);
+            cgRt.anchoredPosition = new Vector2(206, 50); cgRt.sizeDelta = new Vector2(430, 54);
+            var cutPicRt = NewRect("SkillPic", cutContent, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(206, -30), new Vector2(430, 110));
+            var cutPic = cutPicRt.gameObject.AddComponent<Image>();
+            cutPic.preserveAspect = true; cutPic.raycastTarget = false; cutPic.enabled = false;
+            var cutTxt = TextIn("SkillTxt", cutContent, new Vector2(430, 110), new Vector2(-20, -30), 48, "", CtxdPalette.SkillPop, TextAlignmentOptions.Left);
+            var ctRt = (RectTransform)cutTxt.transform;
+            ctRt.anchorMin = ctRt.anchorMax = ctRt.pivot = new Vector2(0, 0.5f);
+            ctRt.anchoredPosition = new Vector2(206, -30); ctRt.sizeDelta = new Vector2(430, 110);
+
             // Stance wheel (bottom-center): 4 buttons.
             var dot = Button(rt, "Đột Kích", new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(150, 56), CtxdPalette.BtnGold);
             var def = Button(rt, "Phòng Thủ", new Vector2(0.5f, 0), new Vector2(-180, 90), new Vector2(150, 56), CtxdPalette.BtnBlue);
@@ -140,6 +172,9 @@ namespace Ctxd.EditorTools
             SetField(ui, "_buffTemplate", offC.buffTemplate);
             SetField(ui, "_banner", banner); SetField(ui, "_bannerGroup", bannerGroup);
             SetField(ui, "_skillPopGroup", popGroup); SetField(ui, "_skillPopImage", popPic); SetField(ui, "_skillPopText", popTxt);
+            SetField(ui, "_cutGroup", cutGroup); SetField(ui, "_cutBg", cutBg); SetField(ui, "_cutContent", cutContent);
+            SetField(ui, "_cutPortrait", cutPor); SetField(ui, "_cutGeneral", cutGen);
+            SetField(ui, "_cutSkillPic", cutPic); SetField(ui, "_cutSkillText", cutTxt);
             SetField(ui, "_dotKich", dot); SetField(ui, "_tanCong", atk); SetField(ui, "_phongThu", def); SetField(ui, "_giac", giac);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, HudPath);

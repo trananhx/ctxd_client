@@ -296,3 +296,13 @@ Chronological record of all wiki operations.
 - Hàng cánh: `RowShape` append `CanhTrai/CanhPhai` (guard int 2/3); `GroupStyle.RowShapes` per-hàng (JSON "RowShapes"); client đặt cánh làm CỘT bên hông (`wingOffset`), không chiếm slot sâu, rowSlot=0 → luôn giao tranh. Roster `zhangfei` 4 hàng [3,3,2,2] + shapes.
 - **Verify**: 114/114 + selftest OK; Unity 0 lỗi; screenshot: Trương Phi 2 cánh 2 bên, Hoàng Trung dải cung liền mạch như game gốc.
 - Pages updated: [[log]]
+
+## [2026-08-16] implement | Cutscene chiến pháp — dải banner ngang như game gốc
+- **Chủ dự án chỉ ra thiếu/sai**: dùng chiến pháp phải bật dải banner có tranh trận + chữ viết vào vùng đen ("Triệu Vân — …"), client cũ chỉ pop chữ giữa màn.
+- **Root cause** (`stategyEffect.lua:532-607`): game gốc rẽ 2 nhánh theo phẩm chất tướng — `quality>=4` dựng banner (nền + bust trượt vào + chữ, giữ 1.3s), dưới ngưỡng chỉ hiện chữ trôi. Client đang chạy nhánh dưới cho MỌI chiêu.
+- **Art vốn nằm sẵn trong repo**: `sprite/eff/Recruit/{1,3,5,7,9,11}.png` chính là 6 dải `stategyPic` (ảnh gốc trên CDN, rip không có). Chúng chưa vào `CtxdSpriteIndex` vì `SkinIndexForge` không quét `eff/` → thêm `("eff/Recruit", false)`.
+- **`Sim/SkillCutscene.cs`** (thuần, có test): `BannerIndex(kind, awakened)` chọn 1 trong 6 nền; `NormalizeName` + `SkillNameArtKey` tra ảnh thư pháp theo TÊN. `BattleHudUI.ShowSkillCutscene` vẽ + lật dải cho phe Thủ; Director lấy tướng qua `Active(side)` — **server không đổi gì**.
+- **145 ảnh thư pháp đọc được** (bác bỏ kết luận "OCR không tin được" ngày 2026-08-05): map **47 tên** (47/47 tra ra sprite thật), `32`=Võ Thần Phụ Thể + `34`=Hỏa Thiêu Liên Doanh khớp thẳng roster. Tìm ra nguồn soát tên chuẩn `decompiled/res/lang_zh_cn.lua`; 3 ảnh "suýt khớp" (44/1006/1030) đã phân xử là chiêu/mục KHÁC nhau — không đổi `Server/data`.
+- **Verify**: dotnet **141/141**; playtest MCP console 0 lỗi; end-to-end thật (TEST-API UseSkill/ATT) — Quan Vũ giác tỉnh ra nền sét + chân dung + thư pháp "Võ Thần phụ thể".
+- Pages created: [[technical/skill-cutscene-2026-08-16]]
+- Pages updated: [[technical/ui-reskin-2026-08-05]], [[index]], [[log]]

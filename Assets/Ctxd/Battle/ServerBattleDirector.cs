@@ -428,9 +428,15 @@ namespace Ctxd.Battle
                 case BattleEventType.SkillCast:
                 case BattleEventType.TacticCast:   // FIX: sim phát TacticCast; gộp render như SkillCast (trước đây chiến pháp KHÔNG hiển thị)
                     if (!string.IsNullOrEmpty(e.Text)) Say(e.Text, 1.2f);
-                    // [Reskin] pop tên chiến pháp thư pháp giữa màn (ảnh rip nếu map, không thì text TacticName).
+                    // [Cutscene] Dải banner chiến pháp như game gốc: nền theo loại chiêu, chân dung tướng
+                    // trượt vào vùng đen, tên tướng + thư pháp tên chiêu viết lên đó.
                     if (_hud != null && (!string.IsNullOrEmpty(e.TacticId) || !string.IsNullOrEmpty(e.TacticName)))
-                        _hud.ShowSkillName(e.TacticId, e.TacticName);
+                    {
+                        bool fromOffense = e.Side == Faction.Offense;
+                        var caster = Active(fromOffense ? _state?.Offense : _state?.Defense);
+                        _hud.ShowSkillCutscene(caster?.DisplayName, caster?.DefId, e.TacticName,
+                                               e.Effect, e.Awakened, fromOffense);
+                    }
                     AttackerField(e.Side)?.PlayAction(UnitAction.Attack);
                     SpawnSkillEffect(e);
                     yield return Wait(eventPace);

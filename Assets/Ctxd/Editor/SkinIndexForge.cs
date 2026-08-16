@@ -23,6 +23,9 @@ namespace Ctxd.EditorTools
             ("tacticalGeneralPicMax", true), ("warBuff", true), ("warSkillName", true),
             ("warFeatAnger", true), ("warState", true), ("warvsicon", true),
             ("windowBG", true), ("warBG", false),
+            // eff/Recruit: 6 dải banner ngang (đen mép rách + tranh trận) — sprite UI nằm nhờ trong eff/,
+            // KHÔNG phải FX prefab. Dùng làm nền cutscene chiến pháp (game gốc: res/ui/battle/stategyPic).
+            ("eff/Recruit", false),
         };
 
         [MenuItem("CTXD/Forge/Build Sprite Index")]
