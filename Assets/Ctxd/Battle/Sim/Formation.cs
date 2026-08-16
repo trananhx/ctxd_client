@@ -153,6 +153,106 @@ namespace Ctxd.Battle.Sim
             return rows;
         }
 
+        /// <summary>
+        /// Dựng đội hình từ THƯ VIỆN (danh sách ô có toạ độ) — đường data-driven thay cho enum RowShape.
+        /// Ô được gom theo <see cref="FormationCell.Row"/> (hàng LOGIC, sắp tăng dần); ô cùng hàng giữ
+        /// đúng thứ tự khai báo để kết quả TẤT ĐỊNH (test dựa vào tính tất định này).
+        /// </summary>
+        /// <param name="fallbackTroop">Binh chủng của tướng — dùng cho ô không khai Troop.</param>
+        public static List<Row> FromCells(FormationSpec spec, int totalTroops, TroopType fallbackTroop, GroupStyle style = null)
+        {
+            var rows = new List<Row>();
+            if (spec == null || spec.Cells == null || spec.Cells.Count == 0) return rows;
+
+            var cells = new List<FormationCell>(spec.Cells.Count);
+            foreach (var c in spec.Cells) if (c != null) cells.Add(c);
+            if (cells.Count == 0) return rows;
+
+            var share = SplitTroops(cells, Math.Max(1, totalTroops));
+
+            var order = new List<int>();
+            var byRow = new Dictionary<int, Row>();
+            for (int i = 0; i < cells.Count; i++)
+            {
+                var c = cells[i];
+                if (!byRow.TryGetValue(c.Row, out var row))
+                {
+                    row = new Row { Free = true };   // đánh dấu: client đặt quân theo toạ độ
+                    byRow[c.Row] = row;
+                    order.Add(c.Row);
+                }
+                row.Groups.Add(NewCellGroup(c, share[i], fallbackTroop, style));
+            }
+            order.Sort();
+            foreach (var r in order) rows.Add(byRow[r]);
+            return rows;
+        }
+
+        /// <summary>Chia binh cho từng ô. KHÔNG ô nào khai Weight → chia đều y hệt <see cref="FromLayout"/>
+        /// (đây là chống hồi quy: đổi cách chia sẽ làm lệch mọi màn đang chạy).</summary>
+        private static int[] SplitTroops(List<FormationCell> cells, int totalTroops)
+        {
+            int n = cells.Count;
+            var outv = new int[n];
+
+            bool anyWeight = false;
+            double totalW = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float w = cells[i].Weight;
+                if (w > 0f) anyWeight = true;
+                totalW += w > 0f ? w : 1f;
+            }
+
+            if (!anyWeight)
+            {
+                int per = Math.Max(1, totalTroops / n);
+                int remainder = Math.Max(0, totalTroops - per * n);
+                for (int i = 0; i < n; i++)
+                {
+                    outv[i] = per + (remainder > 0 ? 1 : 0);
+                    if (remainder > 0) remainder--;
+                }
+                return outv;
+            }
+
+            int assigned = 0;
+            for (int i = 0; i < n; i++)
+            {
+                double w = cells[i].Weight > 0f ? cells[i].Weight : 1f;
+                // LÀM TRÒN, không cắt cụt: 3000 × (2/3) ra 1999.9999999999998, cắt cụt sẽ thành 1999
+                // và tỉ trọng 2:1 người dùng gõ vào lại hiện ra 2001:999.
+                outv[i] = Math.Max(1, (int)Math.Round(totalTroops * (w / totalW)));
+                assigned += outv[i];
+            }
+            // Dồn phần dư/thiếu vào ô ĐẦU để tổng luôn khớp TroopCapacity và kết quả tất định.
+            outv[0] = Math.Max(1, outv[0] + (totalTroops - assigned));
+            return outv;
+        }
+
+        /// <summary>Một ô → một nhóm. Style của TƯỚNG làm nền, khai báo trên Ô đè lên.</summary>
+        private static Group NewCellGroup(FormationCell c, int soldiers, TroopType fallbackTroop, GroupStyle style)
+        {
+            var g = new Group
+            {
+                Troop = c.Troop ?? fallbackTroop,
+                MaxSoldiers = soldiers, Soldiers = soldiers,
+                Ox = c.X, Oy = c.Y, Ex = c.Ex, Ey = c.Ey, Neo = c.Neo,
+            };
+            if (style != null)
+            {
+                if (style.SpriteCols > 0) g.SpriteCols = style.SpriteCols;
+                if (style.SpriteRows > 0) g.SpriteRows = style.SpriteRows;
+                if (style.Scale > 0f) g.Scale = style.Scale;
+                if (!string.IsNullOrEmpty(style.VisualId)) g.VisualId = style.VisualId;
+            }
+            if (c.SpriteCols > 0) g.SpriteCols = c.SpriteCols;
+            if (c.SpriteRows > 0) g.SpriteRows = c.SpriteRows;
+            if (c.Scale > 0f) g.Scale = c.Scale;
+            if (!string.IsNullOrEmpty(c.VisualId)) g.VisualId = c.VisualId;
+            return g;
+        }
+
         static Group NewGroup(TroopType troop, int soldiers, GroupStyle style)
         {
             var g = new Group { Troop = troop, MaxSoldiers = soldiers, Soldiers = soldiers };
