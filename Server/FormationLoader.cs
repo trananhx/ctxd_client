@@ -101,7 +101,8 @@ namespace Ctxd.Server
                 return lib;
             }
             if (dto?.Formations == null) return lib;
-            foreach (var f in dto.Formations) if (f != null) lib.Add(f.ToSpec(warnings));
+            // warnings đi tiếp vào Add: thiếu Id / trùng Id cũng phải kêu, không chỉ mỗi enum gõ sai.
+            foreach (var f in dto.Formations) if (f != null) lib.Add(f.ToSpec(warnings), warnings);
             Console.WriteLine($"[server] nạp {lib.Count} đội hình từ '{path}'.");
             return lib;
         }

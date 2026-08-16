@@ -233,17 +233,29 @@ namespace Ctxd.Server
             };
 
             // ── Đường DATA-DRIVEN: đội hình lấy từ thư viện. Thắng mọi khai báo cũ. ──
+            // DỰNG TRƯỚC rồi mới cam kết. Đội hình có "Cells": [] (người config tạo đội hình mới rất hay
+            // bắt đầu như vậy) dựng ra 0 hàng → BattleRunner.BuildSide lại dựng khối vuông uniform. Nếu lúc
+            // đó đã trót gán FormationId và nhân hệ số thưởng thì tướng ăn thưởng của đội hình nó KHÔNG
+            // HỀ đứng, còn gói tin thì mang nhãn một đội hình không được vẽ ra — im lặng tuyệt đối.
             var spec = lib?.Get(FormationId);
             if (spec != null)
             {
-                c.FormationId = spec.Id;
-                c.Formation.AddRange(FormationBuilder.FromCells(spec, cap, troop, c.Style));
-                c.SyncTroops();
-                if (c.Formation.Count > 0) c.Rows = c.Formation.Count;
-                ApplyFormationBonus(c, spec);
-                return FinishCombatant(c);
+                var built = FormationBuilder.FromCells(spec, cap, troop, c.Style);
+                if (built.Count > 0)
+                {
+                    c.FormationId = spec.Id;
+                    c.Formation.AddRange(built);
+                    c.SyncTroops();
+                    c.Rows = c.Formation.Count;   // đội hình quyết số hàng, KHÔNG phải Rows khai tay
+                    ApplyFormationBonus(c, spec);
+                    return FinishCombatant(c);
+                }
+                Console.WriteLine($"[server] cảnh báo: đội hình '{spec.Id}' KHÔNG có ô nào (Cells rỗng) — tướng " +
+                                  $"'{Id}' rơi về đường cũ: không nhận nhãn FormationId, không ăn hệ số thưởng.");
             }
-            if (!string.IsNullOrEmpty(FormationId))
+            // Chỉ kêu "không có trong thư viện" khi THẬT SỰ có thư viện để tra: nơi gọi cố tình không truyền
+            // thư viện (phó tướng — xem AddWithDeputy) đã tự in cảnh báo đúng lý do của nó rồi.
+            else if (lib != null && !string.IsNullOrEmpty(FormationId))
                 Console.WriteLine($"[server] cảnh báo: tướng '{Id}' trỏ FormationId '{FormationId}' không có trong thư viện — dùng đường cũ.");
 
             if (Formation != null && Formation.Count > 0)
@@ -390,7 +402,15 @@ namespace Ctxd.Server
                 main.SyncTroops();
                 dst.Add(main);
 
-                var dep = g.Deputy.ToCombatant(f, $"{pfx}_{i}_{g.Id}_dep", lib);
+                // Phó tướng LUÔN bị dựng lại thành ĐÚNG 1 hàng uniform ở ngay dưới đây, nên truyền thư viện
+                // cho nó chỉ tổ hại: hình học bị xoá trắng mà nhãn FormationId vẫn nằm trên gói tin và hệ số
+                // thưởng thì đã ăn. KHÔNG truyền lib → phó tướng chắc chắn không nhãn, không thưởng, đúng
+                // hình được vẽ. Nói to lý do, đừng bỏ qua trong im lặng.
+                if (!string.IsNullOrEmpty(g.Deputy.FormationId))
+                    Console.WriteLine($"[server] cảnh báo: phó tướng '{g.Deputy.Id}' của '{g.Id}' khai FormationId " +
+                                      $"'{g.Deputy.FormationId}' — BỎ QUA: phó tướng luôn dựng lại thành 1 hàng, " +
+                                      $"nên không nhận nhãn cũng không ăn hệ số thưởng.");
+                var dep = g.Deputy.ToCombatant(f, $"{pfx}_{i}_{g.Id}_dep", null);
                 dep.DisplayName = (string.IsNullOrEmpty(g.Deputy.DisplayName) ? g.Deputy.Id : g.Deputy.DisplayName) + " (Phó)";
                 dep.Rows = 1; dep.MaxTroops = perRow; dep.Troops = perRow;
                 dep.Formation.Clear();
@@ -508,8 +528,17 @@ namespace Ctxd.Server
         }
 
         /// <summary>Thư viện đội hình từ data/formations.json. Đọc mới mỗi lần gọi (không cache)
-        /// nên sửa file xong là trận SAU ăn ngay.</summary>
-        public static FormationLibrary LoadFormations() => FormationLoader.Load(ResolveDataDir());
+        /// nên sửa file xong là trận SAU ăn ngay.
+        /// <para>Cảnh báo phải được IN RA: gõ sai binh chủng (vd "BoBinh" — TroopType không có giá trị này,
+        /// bộ binh là "ThuongBinh") mà nuốt mất thì người config chỉ thấy quân hiện sai binh chủng, không
+        /// có manh mối nào. FormationLoader gom lời cảnh báo, chỗ này là nơi duy nhất biết Console.</para></summary>
+        public static FormationLibrary LoadFormations()
+        {
+            var warnings = new List<string>();
+            var lib = FormationLoader.Load(ResolveDataDir(), warnings);
+            foreach (var w in warnings) Console.WriteLine($"[server] cảnh báo: {w}");
+            return lib;
+        }
 
         /// <summary>data/ next to the exe (copied), else walk up to find Server/data.</summary>
         public static string ResolveDataDir()

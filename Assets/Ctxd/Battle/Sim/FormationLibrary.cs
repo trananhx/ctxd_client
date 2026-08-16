@@ -62,10 +62,25 @@ namespace Ctxd.Battle.Sim
 
         public int Count => _byId.Count;
 
-        /// <summary>Thêm/ghi đè theo Id. Bỏ qua spec null hoặc thiếu Id (dữ liệu hỏng không được làm sập server).</summary>
-        public void Add(FormationSpec spec)
+        /// <summary>Thêm/ghi đè theo Id. Bỏ qua spec null hoặc thiếu Id (dữ liệu hỏng không được làm sập server).
+        /// <para><paramref name="warnings"/> nhận lời cảnh báo cho NƠI GỌI in ra — lớp Sim không được biết tới
+        /// Console/UnityEngine, nên nó trả thông tin ra ngoài thay vì tự in. null = im lặng như trước.
+        /// Bỏ qua và ĐÈ trong im lặng chính là căn bệnh fallback im lặng: người soạn chép-dán một đội hình,
+        /// quên đổi Id, rồi ngồi tự hỏi vì sao bản mình sửa không có tác dụng.</para></summary>
+        public void Add(FormationSpec spec, List<string> warnings = null)
         {
-            if (spec == null || string.IsNullOrEmpty(spec.Id)) return;
+            if (spec == null)
+            {
+                warnings?.Add("thư viện đội hình: bỏ qua một mục rỗng (null).");
+                return;
+            }
+            if (string.IsNullOrEmpty(spec.Id))
+            {
+                warnings?.Add($"thư viện đội hình: bỏ qua đội hình THIẾU Id (Name = '{spec.Name}') — Id là khoá bắt buộc.");
+                return;
+            }
+            if (_byId.ContainsKey(spec.Id))
+                warnings?.Add($"thư viện đội hình: Id '{spec.Id}' khai TRÙNG — bản khai SAU đè bản trước.");
             _byId[spec.Id] = spec;
         }
 

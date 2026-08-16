@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using Xunit;
 using Ctxd.Battle.Sim;
 
@@ -372,6 +374,139 @@ namespace Ctxd.Tests
             Assert.Equal(2, setup.OffenseLineup.Count);   // vẫn tách thành 2 đơn vị
             Assert.Equal(3, setup.OffenseLineup[0].Rows); // chủ tướng mất 1 hàng cho phó
             Assert.Equal(1, setup.OffenseLineup[1].Rows);
+        }
+
+        // ── Bản vá cuối: chấm dứt ba đường "nói dối trong im lặng" ────────────────
+
+        [Fact]
+        public void Cells_Rong_Thi_KHONG_Nhan_Nhan_Va_KHONG_An_He_So()
+        {
+            // Bẫy hạng nhất: người config tạo đội hình mới rất hay bắt đầu bằng "Cells": [].
+            // Lúc đó FromCells ra 0 hàng, BattleRunner dựng khối vuông uniform — nếu vẫn gán
+            // FormationId + nhân hệ số thì tướng ăn thưởng của đội hình nó KHÔNG hề đứng.
+            var lib = new FormationLibrary();
+            lib.Add(new FormationSpec { Id = "rong", Name = "Chưa xếp ô nào", NormalAtkMult = 2f, TacticAtkMult = 2f });
+
+            var dto = new Ctxd.Server.GeneralDto
+            {
+                Id = "r", Troop = "KyBinh", TroopCapacity = 9000, Rows = 3, FormationId = "rong",
+                NormalAtk = 600, TacticAtk = 500,
+            };
+            var c = dto.ToCombatant(Faction.Offense, "off0", lib);
+
+            Assert.Null(c.FormationId);                 // gói tin KHÔNG được mang nhãn đội hình không vẽ ra
+            Assert.Empty(c.Formation);                  // rơi hẳn về đường cũ (BuildSide dựng uniform)
+            Assert.Equal(3, c.Rows);                    // giữ nguyên Rows khai tay
+            Assert.Equal(600, c.Stats.NormalAtk, 3);    // KHÔNG ăn hệ số thưởng
+            Assert.Equal(500, c.Stats.TacticAtk, 3);
+        }
+
+        [Fact]
+        public void Doi_Hinh_Chi_Toan_O_Null_Cung_Roi_Ve_Duong_Cu()
+        {
+            // Cùng một căn bệnh, lối vào khác: ô hỏng bị FromCells lọc sạch → vẫn ra 0 hàng.
+            var spec = new FormationSpec { Id = "hong", NormalDefMult = 3f };
+            spec.Cells.Add(null);
+            var lib = new FormationLibrary();
+            lib.Add(spec);
+
+            var c = new Ctxd.Server.GeneralDto
+            {
+                Id = "h", Troop = "KyBinh", TroopCapacity = 9000, Rows = 2, FormationId = "hong", NormalDef = 400,
+            }.ToCombatant(Faction.Offense, "off0", lib);
+
+            Assert.Null(c.FormationId);
+            Assert.Empty(c.Formation);
+            Assert.Equal(400, c.Stats.NormalDef, 3);
+        }
+
+        [Fact]
+        public void Add_Keu_To_Khi_Thieu_Id_Trung_Id_Hoac_Muc_Rong()
+        {
+            // Đè trùng Id trong im lặng = người soạn chép-dán đội hình, quên đổi Id, rồi ngồi
+            // tự hỏi vì sao bản mình sửa không có tác dụng.
+            var w = new List<string>();
+            var lib = new FormationLibrary();
+            lib.Add(new FormationSpec { Id = "a", Name = "bản 1" }, w);
+            lib.Add(new FormationSpec { Id = "A", Name = "bản 2" }, w);   // trùng (không phân biệt hoa thường)
+            lib.Add(new FormationSpec { Name = "quên Id" }, w);
+            lib.Add(null, w);
+
+            Assert.Equal(1, lib.Count);
+            Assert.Equal("bản 2", lib.Get("a").Name);                     // bản SAU thắng, đúng như tài liệu
+            Assert.Equal(3, w.Count);
+            Assert.Contains(w, s => s.Contains("TRÙNG") && s.Contains("A"));
+            Assert.Contains(w, s => s.Contains("THIẾU Id"));
+            Assert.Contains(w, s => s.Contains("rỗng"));
+        }
+
+        [Fact]
+        public void Add_Khong_Truyen_Warnings_Thi_Van_Im_Lang_Nhu_Cu()
+        {
+            var lib = new FormationLibrary();
+            lib.Add(null);
+            lib.Add(new FormationSpec { Id = "" });
+            lib.Add(new FormationSpec { Id = "x" });
+            lib.Add(new FormationSpec { Id = "x" });
+            Assert.Equal(1, lib.Count);
+        }
+
+        [Fact]
+        public void Loader_GOM_Canh_Bao_Binh_Chung_Go_Sai_Va_Trung_Id()
+        {
+            // Khoá đường dây file → warnings. Trước bản vá, LoadFormations() truyền null nên
+            // "BoBinh" (TroopType KHÔNG có giá trị này — bộ binh là ThuongBinh) im lặng hoàn toàn.
+            string dir = Path.Combine(Path.GetTempPath(), "ctxd_form_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, Ctxd.Server.FormationLoader.FileName), @"{
+  // bình luận // trong file — tài liệu hứa là đọc được (Newtonsoft bỏ qua)
+  ""Formations"": [
+    { ""Id"": ""a"", ""FavouredTroops"": [ ""BoBinh"" ], ""Cells"": [ { ""X"": 0.0, ""Y"": 0.0, ""Row"": 0, ""Troop"": ""BoBinh"" } ] },
+    { ""Id"": ""a"", ""Cells"": [ { ""X"": 1.0, ""Y"": 0.0, ""Row"": 0 } ] }
+  ]
+}");
+                var w = new List<string>();
+                var lib = Ctxd.Server.FormationLoader.Load(dir, w);
+
+                Assert.Equal(1, lib.Count);
+                Assert.Contains(w, s => s.Contains("BoBinh") && s.Contains("binh chủng"));
+                Assert.Contains(w, s => s.Contains("FavouredTroops"));
+                Assert.Contains(w, s => s.Contains("TRÙNG"));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Fact]
+        public void Deputy_TU_Khai_FormationId_Thi_Khong_Nhan_Nhan_Va_Khong_An_He_So()
+        {
+            // Vế còn hở: chủ tướng đi đường cũ nên phó tướng VẪN được tách — mà phó tướng luôn
+            // bị dựng lại thành 1 hàng uniform, nên nhãn + hệ số thưởng của nó là lời nói dối.
+            var spec = ChuV();
+            spec.NormalAtkMult = 2f;
+            var lib = new FormationLibrary();
+            lib.Add(spec);
+
+            var sc = new Ctxd.Server.ScenarioDto();
+            sc.Offense.Add(new Ctxd.Server.GeneralDto
+            {
+                Id = "chu", Troop = "KyBinh", TroopCapacity = 12000, Rows = 4,
+                Deputy = new Ctxd.Server.GeneralDto
+                {
+                    Id = "pho", Troop = "ThuongBinh", TroopCapacity = 4000,
+                    FormationId = "chuv", NormalAtk = 500,
+                },
+            });
+            var setup = sc.ToSetup(lib);
+
+            Assert.Equal(2, setup.OffenseLineup.Count);          // phó tướng vẫn được tách như cũ
+            var dep = setup.OffenseLineup[1];
+            Assert.Null(dep.FormationId);                        // không nhãn
+            Assert.Equal(500, dep.Stats.NormalAtk, 3);           // không hệ số
+            Assert.Equal(1, dep.Rows);
+            Assert.Single(dep.Formation);
+            Assert.False(dep.Formation[0].Free);                 // đúng hình được vẽ: uniform, không phải thư viện
         }
     }
 }
