@@ -19,6 +19,14 @@ namespace Ctxd.Battle.Sim
         public int SpriteRows = FormationBuilder.DefaultSpriteRows;
         public float Scale = 1f;      // multiplies the field-wide unit scale (1 = normal soldier)
         public string VisualId;       // null = art chosen by troop type; set = a specific UnitVisualDefinition
+
+        // ── Đội hình data-driven: chỗ đứng do DỮ LIỆU quyết, thay cho enum RowShape. ──
+        // Ox/Oy là ĐỘ LỆCH so với vạch hàng (không tuyệt đối) → hàng sau vẫn dồn lên khi hàng trước chết.
+        // Ex/Ey là chỗ đứng khi hàng ĐANG giao tranh; null = đứng yên. Neo = toạ độ tuyệt đối, không chiếm slot.
+        public float Ox, Oy;
+        public bool Neo;
+        public float? Ex, Ey;
+
         public bool Alive => Soldiers > 0;
     }
 
@@ -58,6 +66,12 @@ namespace Ctxd.Battle.Sim
     public sealed class Row
     {
         public RowShape Shape = RowShape.HangNgang;
+
+        /// <summary>true = hàng này dựng từ THƯ VIỆN (ô có toạ độ) → client đặt quân theo Ox/Oy,
+        /// bỏ qua hoàn toàn <see cref="Shape"/>. Cờ tường minh, KHÔNG suy ra bằng cách dò offset khác 0:
+        /// một ô đặt đúng gốc {X:0,Y:0} là hợp lệ (tướng một hình đơn) và sẽ bị nhận nhầm.</summary>
+        public bool Free;
+
         public readonly List<Group> Groups = new List<Group>();
 
         public int Soldiers { get { int s = 0; foreach (var g in Groups) s += g.Soldiers; return s; } }
