@@ -465,8 +465,8 @@ sinh từ cùng một nguồn.
 
 ## 7. Kiểm thử
 
-**Sim (`Tests/CtxdSim.Tests`, chạy không cần Unity — mốc chuẩn đo ngày 2026-08-16:
-138 test xanh, 74 ms):**
+**Sim (`Tests/CtxdSim.Tests`, chạy không cần Unity — mốc chuẩn đo ngày 2026-08-16
+trên main @5d074b7: 141 test xanh):**
 
 - `FromCells` gom ô theo hàng logic đúng thứ tự
 - Chia binh: không `Weight` → chia đều **giống hệt** `FromLayout` hiện tại (test tất
