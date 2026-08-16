@@ -177,5 +177,45 @@ namespace Ctxd.Tests
             Assert.Empty(FormationBuilder.FromCells(null, 1000, TroopType.KyBinh));
             Assert.Empty(FormationBuilder.FromCells(new FormationSpec { Id = "x" }, 1000, TroopType.KyBinh));
         }
+
+        [Fact]
+        public void FromCells_Weight_Chia_Binh_Theo_Ti_Trong_Va_Tong_Luon_Khop()
+        {
+            var s = new FormationSpec { Id = "lech" };
+            s.Cells.Add(new FormationCell { Row = 0, Weight = 3f });
+            s.Cells.Add(new FormationCell { Row = 0, Weight = 1f });
+
+            var rows = FormationBuilder.FromCells(s, 8000, TroopType.KyBinh);
+
+            int a = rows[0].Groups[0].MaxSoldiers, b = rows[0].Groups[1].MaxSoldiers;
+            Assert.Equal(8000, a + b);                 // tổng KHÔNG được rơi rụng
+            Assert.Equal(6000, a);
+            Assert.Equal(2000, b);
+        }
+
+        [Fact]
+        public void FromCells_Weight_Khai_Mot_Phan_Thi_O_Con_Lai_Tinh_La_1()
+        {
+            var s = new FormationSpec { Id = "monot" };
+            s.Cells.Add(new FormationCell { Row = 0, Weight = 2f });
+            s.Cells.Add(new FormationCell { Row = 0 });              // = 1
+
+            var rows = FormationBuilder.FromCells(s, 3000, TroopType.KyBinh);
+
+            Assert.Equal(3000, rows[0].Groups[0].MaxSoldiers + rows[0].Groups[1].MaxSoldiers);
+            Assert.Equal(2000, rows[0].Groups[0].MaxSoldiers);
+            Assert.Equal(1000, rows[0].Groups[1].MaxSoldiers);
+        }
+
+        [Fact]
+        public void FromCells_Moi_O_Luon_Co_It_Nhat_1_Quan()
+        {
+            var s = new FormationSpec { Id = "tihon" };
+            for (int i = 0; i < 10; i++) s.Cells.Add(new FormationCell { Row = 0 });
+
+            var rows = FormationBuilder.FromCells(s, 3, TroopType.KyBinh);
+
+            foreach (var g in rows[0].Groups) Assert.True(g.MaxSoldiers >= 1);
+        }
     }
 }
