@@ -16,12 +16,22 @@ namespace Ctxd.Battle.Sim.Net
         // APPEND-ONLY (see Protocol): how the group is drawn. Defaults keep every existing scenario identical.
         public float Scale = 1f;   // multiplies the field-wide unit scale
         public string VisualId;    // null = art by troop type
+
+        // ── Đội hình data-driven: chỗ đứng do dữ liệu quyết (thay enum RowShape). ──
+        // DefaultValueHandling theo TỪNG TRƯỜNG — TUYỆT ĐỐI không đổi settings toàn cục của Wire
+        // (bài học FxPhase). Ex/Ey là float? nên đã được NullValueHandling.Ignore sẵn có bỏ qua.
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public float Ox;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public float Oy;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Neo;
+        public float? Ex, Ey;
     }
 
     /// <summary>One row of groups (engages as a unit; front living row fights first).</summary>
     public sealed class RowSnapshot
     {
         public RowShape Shape;
+        /// <summary>true = hàng dựng từ thư viện đội hình → client đặt quân theo Ox/Oy, bỏ qua Shape.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Free;
         public List<GroupSnapshot> Groups = new List<GroupSnapshot>();
     }
 
@@ -130,13 +140,14 @@ namespace Ctxd.Battle.Sim.Net
             if (rows == null) return list;
             foreach (var r in rows)
             {
-                var rs = new RowSnapshot { Shape = r.Shape };
+                var rs = new RowSnapshot { Shape = r.Shape, Free = r.Free };
                 foreach (var g in r.Groups)
                     rs.Groups.Add(new GroupSnapshot
                     {
                         Troop = g.Troop, MaxSoldiers = g.MaxSoldiers, Soldiers = g.Soldiers,
                         SpriteCols = g.SpriteCols, SpriteRows = g.SpriteRows,
                         Scale = g.Scale, VisualId = g.VisualId,
+                        Ox = g.Ox, Oy = g.Oy, Neo = g.Neo, Ex = g.Ex, Ey = g.Ey,
                     });
                 list.Add(rs);
             }
