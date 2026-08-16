@@ -161,7 +161,10 @@ namespace Ctxd.Battle
             {
                 var shape = snap.Formation[r].Shape;
                 if (shape == Sim.RowShape.CanhTrai || shape == Sim.RowShape.CanhPhai) continue;
-                int s = 0; foreach (var g in snap.Formation[r].Groups) s += g.Soldiers;
+                int s = 0;
+                // Ô NEO không chiếm slot chiều sâu (đứng bên hông) — giống hàng cánh của đường cũ.
+                foreach (var g in snap.Formation[r].Groups) if (!g.Neo) s += g.Soldiers;
+                // (hàng data-driven toàn ô Neo → s = 0 → không vào rowSlotOf; mọi chỗ tra phải TryGetValue)
                 if (s > 0) { rowSlotOf[r] = slot; slot++; }
             }
 
@@ -180,27 +183,40 @@ namespace Ctxd.Battle
                         continue;
                     }
 
-                    bool wing = row.Shape == Sim.RowShape.CanhTrai || row.Shape == Sim.RowShape.CanhPhai;
-                    int rowSlot = wing ? 0 : rowSlotOf[r];   // cánh luôn "giao tranh" (đánh được — yêu cầu Trương Phi)
+                    // ── Đội hình DATA-DRIVEN: chỗ đứng do dữ liệu quyết, bỏ qua hoàn toàn nhánh enum. ──
+                    // Nhận diện bằng CỜ row.Free, KHÔNG dò offset khác 0: {X:0,Y:0} là toạ độ hợp lệ
+                    // (tướng một hình đơn đứng giữa) và sẽ bị nhận nhầm là "chưa khai".
+                    int rowSlot;
                     Vector2 target;
                     bool arc = false;
-                    if (wing)
+                    if (row.Free)
                     {
-                        // [cánh] hàng đứng làm CỘT bên hông đội chính: lệch ngang wingOffset, các nhóm xếp lùi dần.
-                        float sideSign = row.Shape == Sim.RowShape.CanhTrai ? -1f : 1f;
-                        target = _groupAxis * (sideSign * _layout.wingOffset) + _rowAxis * (gi * 0.8f);
+                        // TryGetValue chứ KHÔNG rowSlotOf[r]: hàng toàn ô Neo không có slot → tra thẳng sẽ ném lỗi.
+                        rowSlot = (!g.Neo && rowSlotOf.TryGetValue(r, out var s0)) ? s0 : 0;
+                        bool engaged = rowSlot == 0;                       // giáp lá cà → dùng thế chiến
+                        float ox = engaged && g.Ex.HasValue ? g.Ex.Value : g.Ox;
+                        float oy = engaged && g.Ey.HasValue ? g.Ey.Value : g.Oy;
+                        target = _groupAxis * ox + _rowAxis * (rowSlot + oy);
                     }
                     else
                     {
-                        target = _rowAxis * rowSlot + _groupAxis * (gi - (row.Groups.Count - 1) * 0.5f);
-                        // [G2] Thế cánh cung: CHỈ hàng đang giao tranh (rowSlot 0) cong — tâm hàng nhô về phía địch,
-                        // hai cánh lùi (parabol). Hàng sau thẳng; tiến lên hàng đầu, diff tự tween sang thế cong.
-                        if (row.Shape == Sim.RowShape.CanhCung && rowSlot == 0 && row.Groups.Count > 1 && _layout.bowDepth > 0f)
+                        bool wing = row.Shape == Sim.RowShape.CanhTrai || row.Shape == Sim.RowShape.CanhPhai;
+                        rowSlot = wing ? 0 : rowSlotOf[r];   // cánh luôn "giao tranh"
+                        if (wing)
                         {
-                            float mid = (row.Groups.Count - 1) * 0.5f;
-                            float tt = (gi - mid) / Mathf.Max(1f, mid);                  // -1..1 (giữa = 0)
-                            target -= _rowAxis * (_layout.bowDepth * (1f - tt * tt));    // -_rowAxis = hướng về địch
-                            arc = true;   // [cung dàn đều] lính trong nhóm dàn dọc cung thay vì khối 3×2
+                            float sideSign = row.Shape == Sim.RowShape.CanhTrai ? -1f : 1f;
+                            target = _groupAxis * (sideSign * _layout.wingOffset) + _rowAxis * (gi * 0.8f);
+                        }
+                        else
+                        {
+                            target = _rowAxis * rowSlot + _groupAxis * (gi - (row.Groups.Count - 1) * 0.5f);
+                            if (row.Shape == Sim.RowShape.CanhCung && rowSlot == 0 && row.Groups.Count > 1 && _layout.bowDepth > 0f)
+                            {
+                                float mid = (row.Groups.Count - 1) * 0.5f;
+                                float tt = (gi - mid) / Mathf.Max(1f, mid);
+                                target -= _rowAxis * (_layout.bowDepth * (1f - tt * tt));
+                                arc = true;
+                            }
                         }
                     }
                     if (cell == null)
