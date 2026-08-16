@@ -12,7 +12,7 @@ cần sửa JSON, không sửa code.
 (giữ được hành vi hàng sau dồn lên) và `EX`/`EY` là chỗ đứng khi giáp lá cà. Server
 dựng `List<Row>` từ ô, gắn offset lên `Group`; wire chở thêm 5 trường mặc-định-rỗng;
 client đọc offset thì bỏ qua nhánh enum cũ. Hàng logic (`Row`) tách rời chỗ đứng nên
-**sim không đổi hành vi** — 138 test hiện có là lưới an toàn.
+**sim không đổi hành vi** — 141 test hiện có là lưới an toàn.
 
 **Tech Stack:** C# (net8.0 cho sim/server, Unity 6000.2.8f1 cho client), xUnit,
 Newtonsoft.Json.
@@ -22,7 +22,8 @@ Newtonsoft.Json.
 ## Ràng buộc toàn cục
 
 - **Mốc chuẩn:** `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj` phải **luôn**
-  xanh. Đầu kế hoạch: 138 test. Không được để đỏ qua đêm.
+  xanh. Đầu kế hoạch: **141 test** (đo trên main @5d074b7, sau commit cutscene chiến pháp
+  của phiên khác). Không được để đỏ qua đêm.
 - **Wire là append-only.** Không đổi thứ tự/giá trị enum đã có. Không đổi
   `JsonSerializerSettings` toàn cục của `Wire` (`NullValueHandling.Ignore`,
   `Formatting.None`) — chỉ dùng `[JsonProperty(DefaultValueHandling = …)]` **theo từng
@@ -256,7 +257,7 @@ Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj --filter FullyQual
 Kỳ vọng: 5 test PASS.
 
 Rồi chạy toàn bộ: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 143 PASS (138 cũ + 5 mới), 0 FAIL.
+Kỳ vọng: 146 PASS (141 cũ + 5 mới), 0 FAIL.
 
 - [ ] **Bước 5: Commit**
 
@@ -510,7 +511,7 @@ sau `FromLayout` (trước `NewGroup`):
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 149 PASS (143 + 6 mới), 0 FAIL.
+Kỳ vọng: 152 PASS (146 + 6 mới), 0 FAIL.
 
 - [ ] **Bước 5: Commit**
 
@@ -690,7 +691,7 @@ Sửa hàm dựng `GroupSnapshot` từ `Group` (tìm chỗ `RowsFrom` / nơi map
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 154 PASS, 0 FAIL. **Đặc biệt kiểm** các test wire cũ
+Kỳ vọng: 157 PASS (152 + 3 của Task 3 + 2 mới), 0 FAIL. **Đặc biệt kiểm** các test wire cũ
 (`FormationShapeTests`, `PersistentFxTests`) vẫn xanh.
 
 - [ ] **Bước 5: Commit**
@@ -1009,7 +1010,7 @@ Tạo `Server/data/formations.json` (tối thiểu — 4 preset sinh ở Task 7)
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 157 PASS, 0 FAIL.
+Kỳ vọng: 160 PASS, 0 FAIL.
 
 Rồi chạy tự kiểm của server: `dotnet run --project Server/CtxdServer.csproj -- selftest`
 Kỳ vọng: chạy xong không lỗi, có dòng `[server] nạp 1 đội hình từ …formations.json.`
@@ -1098,7 +1099,7 @@ Thay hàm rỗng ở Task 5 trong `Server/ScenarioLoader.cs`:
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 159 PASS, 0 FAIL.
+Kỳ vọng: 162 PASS, 0 FAIL.
 
 - [ ] **Bước 5: Commit**
 
@@ -1309,7 +1310,7 @@ Thêm vào cuối `Server/FormationLoader.cs` (trong namespace `Ctxd.Server`):
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 164 PASS, 0 FAIL.
+Kỳ vọng: 167 PASS, 0 FAIL.
 
 - [ ] **Bước 5: Ghi 4 preset vào `formations.json`**
 
