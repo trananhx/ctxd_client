@@ -137,7 +137,9 @@ namespace Ctxd.Battle.Sim
             }
 
             // ── Package D: nhóm GIỮA của hàng CUỐI (đã dựng) → 1 hình lớn; HP + nhóm khác giữ nguyên ──
-            // Đặt Ở ĐÂY (choke point của cả 6 đường rebuild) nên phantom/viện binh/phó tướng đều giữ được hình.
+            // Đặt Ở ĐÂY (choke point của các đường rebuild kiểu CŨ) nên phantom/viện binh/phó tướng đều giữ được hình.
+            // Đường THƯ VIỆN (FromCells) KHÔNG đi qua đây và cố ý không áp: đội hình thư viện không có khái
+            // niệm "nhóm giữa hàng cuối" — muốn hình lớn thì khai Scale/SpriteCols/SpriteRows ngay trên Ô.
             if (style != null && style.LastRowMiddleSingle && rows.Count > 0)
             {
                 var last = rows[rows.Count - 1];
