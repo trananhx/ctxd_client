@@ -1647,9 +1647,16 @@ Kỳ vọng: 0 lỗi biên dịch.
    có `guanyu`.
 
 Kỳ vọng quan sát được:
-- Hàng đầu của Quan Vũ cong hình cánh cung, hàng sau thẳng — **y như trước khi đổi**.
+- **VỊ TRÍ CÁC NHÓM**: hàng đầu của Quan Vũ cong hình cánh cung, hàng sau thẳng.
 - Giết sạch hàng đầu → hàng sau dồn lên **và** chuyển sang thế cong.
 - Console client 0 lỗi.
+
+> **KHÁC BIỆT CÓ CHỦ Ý — đừng đi "sửa" nó.** Đường data-driven đặt `arc = false` (thiết kế
+> §5.3), nên lính *bên trong* một nhóm vẫn xếp khối `SpriteCols × SpriteRows` thay vì dàn dọc
+> đường cung như đường enum cũ (`arcMode`). Nghĩa là **vị trí các NHÓM** khớp đường cũ, còn
+> **cách xếp lính TRONG nhóm** thì không — và đó là chủ ý. Muốn dàn lính dọc cung thì khai
+> `SpriteCols` lớn + `SpriteRows: 1` ở cấp ô. Nếu thấy khác biệt này, ghi vào báo cáo là xong,
+> KHÔNG được bê logic `arcMode` sang mô hình mới.
 
 Đổi `FormationId` sang `"muiten"` và chạy lại: quân phải xếp hình mũi tên (một ô nhô
 lên trước, hai ô cung binh xoè sau).
