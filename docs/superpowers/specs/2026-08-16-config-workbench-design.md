@@ -133,7 +133,28 @@ chịu đòn trước; sạch thì hàng 1 lên). Nó **không** quy định ô 
 Nhờ tách bạch này, sim vẫn nhận đúng cấu trúc `List<Row>` như hôm nay và đánh nhau y
 hệt; chỉ client vẽ khác đi. **Không có test sim nào phải sửa.**
 
-### 3.4 Nguồn sự thật là JSON ở `Server/data/`
+### 3.4 Thế chờ và thế chiến
+
+Chủ dự án yêu cầu đội hình **đổi khi giao tranh** (kế thừa ý `defaultShape` /
+`engagedShape` của `FormationDefinition` cũ; chính logic cánh cung hiện tại đang làm
+điều đó — hàng sau thẳng, tiến lên hàng đầu mới cong).
+
+**Ràng buộc vật lý:** mỗi ô **là một túi máu** (`Group.Soldiers` chính là HP). Thế
+chiến không thể là một đội hình *khác* có số ô khác, vì lúc chuyển thế sẽ phải đẻ thêm
+hoặc gộp túi máu giữa trận — không có ngữ nghĩa hợp lý cho việc đó. Số ô buộc phải giữ
+nguyên; **chỉ vị trí được đổi**.
+
+**Quyết định:** thế chiến là *lớp phủ vị trí* trong cùng một đội hình, không phải một
+đội hình rời. Mỗi ô có thêm `EX`/`EY`. Không cần `EngagedFormationId`, không thể lệch
+số ô, bộ soát lỗi không phải canh ràng buộc chéo giữa hai file.
+
+Ô nào không khai `EX`/`EY` → giữ nguyên `X`/`Y` khi giao tranh (đứng yên).
+
+Chuyển thế do **client** quyết theo `rowSlot`, tái dùng đúng đường tween `MoveCell` đã
+có — hàng tiến lên tuyến đầu tự trượt sang thế chiến, hàng lùi về tự trượt lại. Đây
+cũng là ngữ nghĩa `engagedShape` mà cánh cung đang dùng, nay tổng quát hoá cho mọi dáng.
+
+### 3.5 Nguồn sự thật là JSON ở `Server/data/`
 
 Chủ dự án yêu cầu "sửa trên server". `FormationDefinition` (ScriptableObject) trở
 thành di sản: giữ file để không vỡ tham chiếu, đánh dấu `[Obsolete]`, không nối vào
@@ -191,6 +212,7 @@ thành di sản: giữ file để không vỡ tham chiếu, đánh dấu `[Obsol
 |---|---|---|---|
 | `X` | float | 0 | Lệch ngang. Đơn vị = 1 khoảng cách nhóm (`groupSpacing`) |
 | `Y` | float | 0 | Lệch nông/sâu **so với vạch hàng**. Âm = nhô về phía địch |
+| `EX` / `EY` | float? | null → dùng `X`/`Y` | Vị trí khi **giáp lá cà** (`rowSlot == 0`). Xem 3.4 |
 | `Row` | int | 0 | **Hàng logic** cho luật đánh. Nhiều ô cùng `Row` = cùng một hàng chiến đấu |
 | `Neo` | bool | false | true → toạ độ tuyệt đối, không chiếm slot chiều sâu, diễn hoạt như hàng đầu |
 | `Troop` | string | của tướng | `KyBinh`\|`ThuongBinh`\|`CungBinh`\|`ChienXa`\|`MuuSi` |
@@ -216,10 +238,14 @@ thích, (b) người dùng mở ra xem "cánh cung thật ra là toạ độ gì
 
 | Id | Tái hiện | Ghi chú |
 |---|---|---|
-| `hangngang` | `RowShape.HangNgang` | `X` = `gi - (n-1)/2`, `Y` = 0 |
-| `canhcung` | `RowShape.CanhCung` | `Y = -bowDepth × (1 - t²)`, `t ∈ [-1,1]`, `bowDepth` mặc định 0.55 |
+| `hangngang` | `RowShape.HangNgang` | `X = gi - (n-1)/2`, `Y = 0` |
+| `canhcung` | `RowShape.CanhCung` | `X = gi - (n-1)/2`, `Y = 0`; **`EX = X`, `EY = -bowDepth × (1 - t²)`**, `t ∈ [-1,1]`, `bowDepth` mặc định 0.55 |
 | `canhtrai` | `RowShape.CanhTrai` | `Neo: true`, `X = -wingOffset` (2.4), `Y = gi × 0.8` |
 | `canhphai` | `RowShape.CanhPhai` | như trên, `X = +wingOffset` |
+
+Chú ý `canhcung` dùng `EX`/`EY`: nó tái hiện **chính xác** ngữ nghĩa hiện hành — hàng
+sau đứng thẳng, chỉ hàng đang giao tranh mới cong. Đây là bằng chứng cho thấy cơ chế
+thế chờ/thế chiến ở 3.4 đủ sức biểu đạt logic cũ mà không cần enum.
 
 Sinh bằng lệnh menu `CTXD ▸ Config ▸ Sinh đội hình dựng sẵn` để công thức nằm trong
 code một chỗ, không chép tay ra JSON sai số.
@@ -247,7 +273,7 @@ trong ô*, khác với vị trí *của ô*. Xem 5.3.
 - Áp hệ số thưởng chỉ số của đội hình lên `GeneralStats`.
 
 **`Assets/Ctxd/Battle/Sim/Formation.cs`:**
-- `Group` thêm `public float Ox, Oy; public bool Neo;`
+- `Group` thêm `public float Ox, Oy; public bool Neo; public float? Ex, Ey;`
 - `FormationBuilder.FromCells(...)` — mới. Gom ô theo `Row`, dựng `List<Row>` giữ đúng
   thứ tự hàng logic, gán `Ox/Oy/Neo` cho từng `Group`, chia binh theo `Weight`.
 - `FromLayout` / `Uniform` **giữ nguyên** (đường cũ).
@@ -261,11 +287,16 @@ trong ô*, khác với vị trí *của ô*. Xem 5.3.
 [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public float Ox;
 [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public float Oy;
 [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Neo;
+public float? Ex, Ey;   // null = giữ nguyên Ox/Oy khi giao tranh
 ```
 
 Dùng `DefaultValueHandling.Ignore` **theo từng trường**, tuyệt đối **không** đổi
-settings toàn cục của `Wire` — đây là bài học đã ghi khi làm `FxPhase`. Đội hình cũ
-không khai offset → 3 trường này = mặc định → **wire giống hệt byte hiện tại**.
+settings toàn cục của `Wire` — đây là bài học đã ghi khi làm `FxPhase`. `Ex`/`Ey` khai
+`float?` nên đã được `NullValueHandling.Ignore` sẵn có của `Wire` bỏ qua khi null,
+không cần thuộc tính riêng.
+
+Đội hình cũ không khai offset → 5 trường này đều mặc định/null → **wire giống hệt byte
+hiện tại**.
 
 `CombatantSnapshot.FormationId` đã có, chỉ cần server điền.
 
@@ -276,17 +307,27 @@ không khai offset → 3 trường này = mặc định → **wire giống hệt
 Trong `ApplyStateInternal`, thay khối tính `target` (dòng 183-205):
 
 ```csharp
-bool hasOffset = g.Neo || g.Ox != 0f || g.Oy != 0f;
+bool hasOffset = g.Neo || g.Ox != 0f || g.Oy != 0f || g.Ex.HasValue || g.Ey.HasValue;
 if (hasOffset)
 {
     // TryGetValue, KHÔNG rowSlotOf[r]: hàng toàn ô Neo không có slot → tra thẳng sẽ ném lỗi
     int slot = (!g.Neo && rowSlotOf.TryGetValue(r, out var s)) ? s : 0;
-    target = _groupAxis * g.Ox + _rowAxis * (slot + g.Oy);
+    bool engaged = slot == 0;                       // giáp lá cà → dùng thế chiến
+    float ox = engaged && g.Ex.HasValue ? g.Ex.Value : g.Ox;
+    float oy = engaged && g.Ey.HasValue ? g.Ey.Value : g.Oy;
+    target = _groupAxis * ox + _rowAxis * (slot + oy);
     rowSlot = slot;
     arc = false;
 }
 else { /* nguyên xi đường cũ theo row.Shape */ }
 ```
+
+Ô `Neo` luôn có `slot == 0` nên **luôn ở thế chiến** — khớp ngữ nghĩa "cánh luôn giao
+tranh" hiện hành.
+
+Việc chuyển thế không cần code riêng: `slot` đổi → `target` đổi → nhánh `MoveCell` sẵn
+có tween cell tới chỗ mới. Đây là lý do đặt quyết định thế chờ/thế chiến ở client thay
+vì server.
 
 Và trong vòng tính `rowSlotOf` (dòng 158-166), một hàng chỉ được cấp slot chiều sâu khi
 nó còn **ít nhất một ô sống KHÔNG neo** — giống cách hàng cánh đang bị bỏ qua. Hệ quả:
@@ -347,11 +388,17 @@ tab tự mọc ô nhập.
 │ ▸ Nhạn Hành   │   ┌──┴──┴──┐                   │ Y   0.0        │
 │               │   │Th│  │Th│  ← hàng 1         │ □ Neo          │
 │ [+ Tạo mới]   │   └──┴──┴──┘                   │ Ngoại hình ▼   │
-│ [Nhân bản]    │                                │ Cỡ    1.0      │
+│ [Nhân bản]    │   ◌ ◌  ◌   (bóng mờ thế kia)   │ Cỡ    1.0      │
 │ [Xoá]         │  lưới 0.5 · Alt = nhả tự do    │ Tỉ trọng 1.0   │
 └───────────────┴────────────────────────────────┴────────────────┘
+ ( ) Thế chờ   (•) Thế chiến          ← công tắc, đổi chỗ cùng bộ ô
  [+ Ô] [Đối xứng ngang] [Xoay] [Dàn đều] [👁 Art thật] [Hoàn tác] [Lưu]
 ```
+
+**Công tắc Thế chờ ⇄ Thế chiến** đổi giữa `X`/`Y` và `EX`/`EY` của **cùng một bộ ô**
+(không thêm/bớt ô được ở thế chiến — xem 3.4). Thế còn lại vẽ mờ chồng lên để thấy
+được quãng di chuyển. Ô chưa khai `EX`/`EY` thì hai thế trùng nhau; kéo nó ở thế chiến
+là tự sinh `EX`/`EY`.
 
 - Ô vẽ bằng **khối màu theo binh chủng + nhãn viết tắt** (`Ky`/`Th`/`Cu`/`Xa`/`Mu`) và
   số hàng logic. Không vẽ art thật mặc định (yêu cầu của chủ dự án); nút `👁 Art thật`
@@ -425,9 +472,11 @@ sinh từ cùng một nguồn.
 - Chia binh: không `Weight` → chia đều **giống hệt** `FromLayout` hiện tại (test tất
   định, chống hồi quy)
 - Chia binh có `Weight`: đúng tỉ lệ, phần dư tất định, tổng khớp `TroopCapacity`
-- Ô `Neo` không chiếm slot chiều sâu
+- Ô `Neo` không chiếm slot chiều sâu; hàng toàn ô `Neo` không có mặt trong `rowSlotOf`
+  mà không ném lỗi
+- `EX`/`EY` null → thế chiến trùng thế chờ; khai → chỉ áp khi `slot == 0`
 - 4 đội hình dựng sẵn cho ra toạ độ **khớp công thức enum cũ** (chống hồi quy quan
-  trọng nhất)
+  trọng nhất). Riêng `canhcung` phải khớp cả hai thế: hàng sau thẳng, hàng đầu cong
 - `FormationId` không tồn tại → rơi về đường cũ, không ném lỗi
 - Wire: đội hình không offset → JSON **giống hệt byte** trước thay đổi
 
@@ -475,10 +524,11 @@ Làm liền mạch cả 4 đợt (chủ dự án chốt), nhưng vẫn cắt m�
 
 ## 10. Câu hỏi còn mở
 
-1. Đội hình có nên **đổi theo tình huống** không (`defaultShape` vs `engagedShape` của
-   `FormationDefinition` cũ)? Hiện thiết kế cho một đội hình tĩnh; muốn "chưa giao
-   tranh xếp kiểu A, giao tranh xếp kiểu B" thì thêm `EngagedFormationId`. **Chưa làm,
-   chờ ý chủ dự án.**
-2. Hệ số thưởng chỉ số của đội hình có nên hiện lên HUD cho người chơi thấy không?
-3. Có cần **giới hạn số ô** theo cấp tướng / phẩm chất không (kiểu "tướng 3 sao chỉ mở
+1. Hệ số thưởng chỉ số của đội hình có nên hiện lên HUD cho người chơi thấy không?
+2. Có cần **giới hạn số ô** theo cấp tướng / phẩm chất không (kiểu "tướng 3 sao chỉ mở
    6 ô")? GDD chưa nêu.
+3. Người chơi có được **tự đổi đội hình giữa trận** không (như nút thế trận hiện có),
+   hay đội hình cố định từ lúc dàn quân? Đợt này làm cố định.
+
+*(Câu hỏi "đội hình có đổi khi giao tranh không" đã chốt 2026-08-16: có — làm bằng
+`EX`/`EY`, xem 3.4.)*
