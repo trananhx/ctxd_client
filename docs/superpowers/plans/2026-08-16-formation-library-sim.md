@@ -1061,13 +1061,17 @@ git commit -m "feat(server): nạp formations.json và nối FormationId vào t�
 ### Task 6: Hệ số thưởng chỉ số của đội hình
 
 **Files:**
-- Modify: `Server/ScenarioLoader.cs` (`ApplyFormationBonus`)
+- Modify: `Server/ScenarioLoader.cs` (`ApplyFormationBonus` + `AddWithDeputy`)
 - Test: `Tests/CtxdSim.Tests/FormationLibraryTests.cs` (thêm test)
+- Track: `Assets/Ctxd/Battle/Sim/FormationLibrary.cs.meta` (sót từ Task 1)
 
 **Interfaces:**
 - Consumes: `FormationSpec.NormalAtkMult/NormalDefMult/TacticAtkMult/TacticDefMult`,
   `Combatant.Stats` (`GeneralStats`: `NormalAtk, NormalDef, TacticAtk, TacticDef,
   Strategy, Resilience`)
+
+> **Task này ĐÃ ĐƯỢC MỞ RỘNG** so với bản kế hoạch đầu, do bản soát Task 5 phát hiện 3 việc
+> phải xử cùng chỗ. Xem "Task 6 — Phần mở rộng" ngay sau các bước của task gốc.
 
 - [ ] **Bước 1: Viết test thất bại**
 
@@ -1133,7 +1137,8 @@ Thay hàm rỗng ở Task 5 trong `Server/ScenarioLoader.cs`:
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 0 FAIL, tổng test **tăng đúng +2** (140 → 142).
+Kỳ vọng (SAU MỞ RỘNG): 0 FAIL, tổng test **tăng đúng +6** (140 → 146) — 2 test hệ số
+của task gốc cộng 4 test ở phần mở rộng.
 
 - [ ] **Bước 5: Commit**
 
@@ -1141,6 +1146,154 @@ Kỳ vọng: 0 FAIL, tổng test **tăng đúng +2** (140 → 142).
 git add Server/ScenarioLoader.cs Tests/CtxdSim.Tests/FormationLibraryTests.cs
 git commit -m "feat(server): đội hình nhân hệ số thưởng lên chỉ số tướng"
 ```
+
+---
+
+### Task 6 - Phần mở rộng (từ bản soát Task 5)
+
+#### 6E-1. Hệ số nhỏ hơn hoặc bằng 0 coi như KHÔNG KHAI (dùng 1.0) + cảnh báo
+
+Mọi trường số trong lược đồ này đều theo quy ước "0 = dùng mặc định" (`Scale`, `UnitScale`,
+`LowHpPct`, `GroupsPerRow`, `SpriteCols`...). Hệ số nhân phải theo đúng quy ước đó, nếu không
+người soạn dữ liệu gõ `"NormalAtkMult": 0` với ý "không thưởng" sẽ **xoá sạch sát thương**
+của tướng — lỗi thầm lặng và rất dễ mắc.
+
+Trong `ApplyFormationBonus`:
+
+```csharp
+        /// <summary>Hệ số thưởng chỉ số của đội hình. Nhân lên chỉ số GỐC, trước mọi hệ số khác.
+        /// Hệ số &lt;= 0 coi như KHÔNG KHAI (dùng 1.0) — theo đúng quy ước "0 = mặc định" của cả lược
+        /// đồ; nếu không, gõ 0 với ý "không thưởng" sẽ xoá sạch chỉ số của tướng.</summary>
+        private static void ApplyFormationBonus(Combatant c, FormationSpec spec)
+        {
+            if (spec == null) return;
+            var s = c.Stats;
+            s.NormalAtk *= Mult(spec.NormalAtkMult, spec.Id, "NormalAtkMult");
+            s.NormalDef *= Mult(spec.NormalDefMult, spec.Id, "NormalDefMult");
+            s.TacticAtk *= Mult(spec.TacticAtkMult, spec.Id, "TacticAtkMult");
+            s.TacticDef *= Mult(spec.TacticDefMult, spec.Id, "TacticDefMult");
+            c.Stats = s;   // GeneralStats là struct — phải gán lại
+        }
+
+        private static float Mult(float v, string formationId, string field)
+        {
+            if (v > 0f) return v;
+            Console.WriteLine($"[server] cảnh báo: đội hình '{formationId}' có {field} = {v} (<= 0) — coi như không khai, dùng 1.0.");
+            return 1f;
+        }
+```
+
+#### 6E-2. FormationId THẮNG Deputy (đội hình thư viện không bị phó tướng phá)
+
+`AddWithDeputy` (`Server/ScenarioLoader.cs:358-375`) khi tướng có phó tướng sẽ
+`main.Formation.Clear()` rồi dựng lại **uniform** — xoá sạch hình học của thư viện, trong khi
+`main.FormationId` vẫn còn. Kết quả: gói tin nói "đang dùng Mũi Tên Xung Phá" mà quân lại đứng
+thành khối vuông, và tướng vẫn ăn hệ số thưởng của đội hình nó không còn đứng.
+
+Dữ liệu hiện tại KHÔNG có tướng nào vừa khai `FormationId` vừa có `Deputy`
+(kiểm 2026-08-16: chỉ `scenario.json` dùng `Deputy`, cho `zhaoyun`, không khai `FormationId`)
+— nên sửa chỗ này **không đổi hành vi của bất kỳ màn nào đang chạy**.
+
+Sửa `AddWithDeputy`, thay dòng `if (g.Deputy != null && main.Rows > 1)` bằng:
+
+```csharp
+            // Đội hình thư viện THẮNG phó tướng: tách phó tướng sẽ dựng lại uniform và xoá sạch
+            // hình học của thư viện, trong khi FormationId vẫn còn -> gói tin nói dối. Thà bỏ phó
+            // tướng và nói to, còn hơn âm thầm vẽ sai đội hình mà người config vừa xếp.
+            if (g.Deputy != null && !string.IsNullOrEmpty(main.FormationId))
+                Console.WriteLine($"[server] cảnh báo: tướng '{g.Id}' khai cả FormationId '{main.FormationId}' lẫn Deputy — BỎ QUA phó tướng để giữ đội hình.");
+
+            if (g.Deputy != null && main.Rows > 1 && string.IsNullOrEmpty(main.FormationId))
+```
+
+#### 6E-3. Theo dõi file .meta sót từ Task 1
+
+`Assets/Ctxd/Battle/Sim/FormationLibrary.cs.meta` chưa được git theo dõi (Unity sinh ra sau khi
+Task 1 commit xong). Mọi `.meta` anh em trong thư mục đều đã được theo dõi; thiếu nó thì máy
+khác sinh mã định danh khác. Chỉ cần `git add` kèm vào commit của task này.
+
+#### 6E-4. Bốn test bổ sung
+
+Thêm vào `FormationLibraryTests.cs` (ngoài 2 test hệ số của task gốc):
+
+```csharp
+        [Fact]
+        public void Duong_Thu_Vien_VAN_Giu_Thien_Phu_Va_Khac_Che()
+        {
+            // Bất biến sống còn: nhánh thư viện phải chạy qua FinishCombatant. Nếu ai đó sửa
+            // nhánh này mà quên gọi, tướng sẽ MẤT SẠCH thiên phú địa hình + khắc chế — im lặng.
+            var lib = new FormationLibrary();
+            lib.Add(ChuV());
+            var dto = new Ctxd.Server.GeneralDto
+            {
+                Id = "tp", Troop = "KyBinh", TroopCapacity = 9000, FormationId = "chuv",
+                TerrainBonus = new Dictionary<string, double> { { "City", 0.25 } },
+                CounterVsTroop = new Dictionary<string, double> { { "CungBinh", 0.15 } },
+            };
+            var c = dto.ToCombatant(Faction.Offense, "off0", lib);
+
+            Assert.NotNull(c.TerrainBonus);
+            Assert.Equal(0.25, c.TerrainBonus[(int)Terrain.City], 3);
+            Assert.NotNull(c.CounterVsTroop);
+            Assert.Equal(0.15, c.CounterVsTroop[(int)TroopType.CungBinh], 3);
+        }
+
+        [Fact]
+        public void He_So_Nho_Hon_Hoac_Bang_0_Coi_Nhu_Khong_Khai()
+        {
+            var spec = ChuV();
+            spec.NormalAtkMult = 0f;      // người soạn gõ 0 với ý "không thưởng"
+            spec.NormalDefMult = -2f;     // gõ nhầm dấu
+            var lib = new FormationLibrary();
+            lib.Add(spec);
+            var dto = new Ctxd.Server.GeneralDto
+            {
+                Id = "z", Troop = "KyBinh", TroopCapacity = 9000, FormationId = "chuv",
+                NormalAtk = 600, NormalDef = 400,
+            };
+            var c = dto.ToCombatant(Faction.Offense, "off0", lib);
+
+            Assert.Equal(600, c.Stats.NormalAtk, 3);   // KHÔNG bị xoá về 0
+            Assert.Equal(400, c.Stats.NormalDef, 3);   // KHÔNG bị lật dấu
+        }
+
+        [Fact]
+        public void FormationId_Thang_Deputy_Va_Giu_Nguyen_Doi_Hinh()
+        {
+            var lib = new FormationLibrary();
+            lib.Add(ChuV());
+            var sc = new Ctxd.Server.ScenarioDto();
+            sc.Offense.Add(new Ctxd.Server.GeneralDto
+            {
+                Id = "cd", Troop = "KyBinh", TroopCapacity = 9000, Rows = 4, FormationId = "chuv",
+                Deputy = new Ctxd.Server.GeneralDto { Id = "pho", Troop = "ThuongBinh", TroopCapacity = 4000 },
+            });
+            var setup = sc.ToSetup(lib);
+
+            Assert.Single(setup.OffenseLineup);                        // phó tướng bị bỏ qua
+            Assert.Equal(2, setup.OffenseLineup[0].Formation.Count);   // đội hình thư viện còn nguyên
+            Assert.True(setup.OffenseLineup[0].Formation[0].Free);
+        }
+
+        [Fact]
+        public void Khong_Khai_FormationId_Thi_Deputy_Van_Tach_Nhu_Cu()
+        {
+            // Chống hồi quy: dữ liệu hiện có (scenario.json — Triệu Vân + Quan Bình) không được đổi.
+            var sc = new Ctxd.Server.ScenarioDto();
+            sc.Offense.Add(new Ctxd.Server.GeneralDto
+            {
+                Id = "zv", Troop = "KyBinh", TroopCapacity = 12000, Rows = 4,
+                Deputy = new Ctxd.Server.GeneralDto { Id = "qb", Troop = "ThuongBinh", TroopCapacity = 4000 },
+            });
+            var setup = sc.ToSetup();
+
+            Assert.Equal(2, setup.OffenseLineup.Count);   // vẫn tách thành 2 đơn vị
+            Assert.Equal(3, setup.OffenseLineup[0].Rows); // chủ tướng mất 1 hàng cho phó
+            Assert.Equal(1, setup.OffenseLineup[1].Rows);
+        }
+```
+
+File test cần `using System.Collections.Generic;` — kiểm và thêm nếu thiếu.
 
 ---
 
@@ -1344,7 +1497,7 @@ Thêm vào cuối `Server/FormationLoader.cs` (trong namespace `Ctxd.Server`):
 - [ ] **Bước 4: Chạy test để chắc chắn nó XANH**
 
 Chạy: `dotnet test Tests/CtxdSim.Tests/CtxdSim.Tests.csproj`
-Kỳ vọng: 0 FAIL, tổng test **tăng đúng +5** (142 → 147).
+Kỳ vọng: 0 FAIL, tổng test **tăng đúng +5** (146 → 151).
 
 - [ ] **Bước 5: Ghi 4 preset vào `formations.json`**
 
