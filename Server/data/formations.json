@@ -1,0 +1,16 @@
+{
+  "Formations": [
+    {
+      "Id": "muiten",
+      "Name": "Mũi Tên Xung Phá",
+      "Desc": "Nhọn đầu, xoè đuôi — phá trận chính diện",
+      "Cells": [
+        { "X":  0.0, "Y": -0.8, "Row": 0 },
+        { "X": -1.0, "Y":  0.0, "Row": 0 },
+        { "X":  1.0, "Y":  0.0, "Row": 0 },
+        { "X": -2.0, "Y":  1.0, "Row": 1, "Troop": "CungBinh" },
+        { "X":  2.0, "Y":  1.0, "Row": 1, "Troop": "CungBinh" }
+      ]
+    }
+  ]
+}

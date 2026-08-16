@@ -55,7 +55,7 @@ namespace Ctxd.Server
             // Campaign flow: replace the stage's default offense with the player's chosen roster, then scale by difficulty.
             dto.OverrideOffense(cmd.OffenseGeneralIds, ScenarioLoader.LoadRosterDtos());
             dto.ApplyDifficulty(cmd.Difficulty);
-            _session = new BattleSession(dto.ToSetup());   // built, NOT begun → lobby for pre-battle lineup
+            _session = new BattleSession(dto.ToSetup(ScenarioLoader.LoadFormations()));   // built, NOT begun → lobby for pre-battle lineup
             Console.WriteLine($"[server] #{_cid} JoinBattle '{cmd.ScenarioId ?? "default"}' diff={cmd.Difficulty} → lobby " +
                               $"({dto.OffenseNation} (Công) {dto.Offense.Count} vs {dto.DefenseNation} (Thủ) {dto.Defense.Count})");
             Send(ServerMsg.Lobby(_session.Snapshot()));

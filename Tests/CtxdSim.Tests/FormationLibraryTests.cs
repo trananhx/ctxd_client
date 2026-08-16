@@ -217,5 +217,50 @@ namespace Ctxd.Tests
 
             foreach (var g in rows[0].Groups) Assert.True(g.MaxSoldiers >= 1);
         }
+
+        [Fact]
+        public void GeneralDto_FormationId_Dung_Thu_Vien_Thay_Cho_Duong_Cu()
+        {
+            var lib = new FormationLibrary();
+            lib.Add(ChuV());
+
+            var dto = new Ctxd.Server.GeneralDto
+            {
+                Id = "gv", Troop = "ThuongBinh", TroopCapacity = 10000, Rows = 4, FormationId = "chuv",
+            };
+            var c = dto.ToCombatant(Faction.Offense, "off0", lib);
+
+            Assert.Equal("chuv", c.FormationId);
+            Assert.Equal(2, c.Formation.Count);             // đội hình quyết số hàng, KHÔNG phải Rows=4
+            Assert.Equal(2, c.Rows);
+            Assert.Equal(-0.8f, c.Formation[0].Groups[1].Oy);
+            Assert.Equal(10000, c.MaxTroops);
+        }
+
+        [Fact]
+        public void FormationId_Tro_Sai_Thi_Roi_Ve_Duong_Cu_Khong_Nem_Loi()
+        {
+            var lib = new FormationLibrary();
+            var dto = new Ctxd.Server.GeneralDto
+            {
+                Id = "sai", Troop = "KyBinh", TroopCapacity = 9000, Rows = 3, FormationId = "khongton_tai",
+            };
+            var c = dto.ToCombatant(Faction.Offense, "off0", lib);
+
+            Assert.Equal(3, c.Rows);            // giữ nguyên Rows khai tay
+            Assert.Empty(c.Formation);          // BattleRunner.BuildSide sẽ dựng uniform như cũ
+        }
+
+        [Fact]
+        public void Khong_Khai_FormationId_Thi_Hanh_Vi_Y_Het_Truoc_Day()
+        {
+            var dto = new Ctxd.Server.GeneralDto { Id = "cu", Troop = "KyBinh", TroopCapacity = 9000, Rows = 2 };
+            var c = dto.ToCombatant(Faction.Offense, "off0");
+
+            Assert.Null(c.FormationId);
+            Assert.Null(c.Style);
+            Assert.Empty(c.Formation);
+            Assert.Equal(2, c.Rows);
+        }
     }
 }

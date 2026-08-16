@@ -131,6 +131,10 @@ namespace Ctxd.Server
         /// <summary>Optional per-group troop-type layout (rows × groups). Absent → uniform Rows×GroupsPerRow of the general's Troop.</summary>
         public List<List<string>> Formation;
 
+        /// <summary>Trỏ tới một Id trong data/formations.json. Khai trường này thì Formation/Rows/RowShape
+        /// bị bỏ qua — thư viện quyết cả số hàng lẫn chỗ đứng.</summary>
+        public string FormationId;
+
         // ── Cách VẼ đơn vị (không đụng tới cách nó đánh). Bỏ trống = lính thường. ────────────────────
         /// <summary>Số NHÓM mỗi hàng. 0 = 3 (mặc định). Đặt 1 cho tướng đơn (boss / đấu tay đôi).</summary>
         public int GroupsPerRow;
@@ -204,7 +208,7 @@ namespace Ctxd.Server
         /// <summary>[2C] Optional biến thể chiến pháp theo địa hình (mỗi cái có TerrainTag + JiachengMult).</summary>
         public List<TacticDto> Skill2Variants;
 
-        public Combatant ToCombatant(Faction faction, string runtimeId)
+        public Combatant ToCombatant(Faction faction, string runtimeId, FormationLibrary lib = null)
         {
             var skill2 = Skill2?.ToSpec();
             var troop = Enum.TryParse<TroopType>(Troop, true, out var t) ? t : TroopType.ThuongBinh;
@@ -228,6 +232,20 @@ namespace Ctxd.Server
                 EngageRows = EngageRows,   // [G1]
             };
 
+            // ── Đường DATA-DRIVEN: đội hình lấy từ thư viện. Thắng mọi khai báo cũ. ──
+            var spec = lib?.Get(FormationId);
+            if (spec != null)
+            {
+                c.FormationId = spec.Id;
+                c.Formation.AddRange(FormationBuilder.FromCells(spec, cap, troop, c.Style));
+                c.SyncTroops();
+                if (c.Formation.Count > 0) c.Rows = c.Formation.Count;
+                ApplyFormationBonus(c, spec);
+                return FinishCombatant(c);
+            }
+            if (!string.IsNullOrEmpty(FormationId))
+                Console.WriteLine($"[server] cảnh báo: tướng '{Id}' trỏ FormationId '{FormationId}' không có trong thư viện — dùng đường cũ.");
+
             if (Formation != null && Formation.Count > 0)
             {
                 var layout = new List<List<TroopType>>();
@@ -248,6 +266,12 @@ namespace Ctxd.Server
             }
             // else: BattleRunner.BuildSide builds a uniform Rows×GroupsPerRow formation of `troop`.
 
+            return FinishCombatant(c);
+        }
+
+        /// <summary>Phần đuôi dùng chung cho cả đường thư viện lẫn đường cũ.</summary>
+        private Combatant FinishCombatant(Combatant c)
+        {
             if (TerrainBonus != null && TerrainBonus.Count > 0)
             {
                 c.TerrainBonus = new Dictionary<int, double>();
@@ -271,6 +295,9 @@ namespace Ctxd.Server
             }
             return c;
         }
+
+        /// <summary>Hệ số thưởng chỉ số của đội hình — cài ở Task 6.</summary>
+        private static void ApplyFormationBonus(Combatant c, FormationSpec spec) { }
 
         /// <summary>Composite "Lực chiến (战力)" — a display-only power stat (NOT damage). Server-owned formula.</summary>
         public int Power()
@@ -303,7 +330,7 @@ namespace Ctxd.Server
         public List<GeneralDto> OffenseReserve = new List<GeneralDto>();   // 借兵 pool (strongest added on Mượn Binh)
         public List<GeneralDto> DefenseReserve = new List<GeneralDto>();
 
-        public BattleSetup ToSetup()
+        public BattleSetup ToSetup(FormationLibrary lib = null)
         {
             var setup = new BattleSetup
             {
@@ -315,19 +342,19 @@ namespace Ctxd.Server
             };
             setup.Config.EnableCityTower = EnableCityTower;   // [2E]
             if (AdvanceClashPct > 0) setup.Config.AdvanceClashPct = AdvanceClashPct;   // [E] va chạm đổi hàng per-màn
-            for (int i = 0; i < Offense.Count; i++) AddWithDeputy(setup.OffenseLineup, Offense[i], Faction.Offense, "off", i);
-            for (int i = 0; i < Defense.Count; i++) AddWithDeputy(setup.DefenseLineup, Defense[i], Faction.Defense, "def", i);
+            for (int i = 0; i < Offense.Count; i++) AddWithDeputy(setup.OffenseLineup, Offense[i], Faction.Offense, "off", i, lib);
+            for (int i = 0; i < Defense.Count; i++) AddWithDeputy(setup.DefenseLineup, Defense[i], Faction.Defense, "def", i, lib);
             if (OffenseReserve != null)
-                for (int i = 0; i < OffenseReserve.Count; i++) setup.OffenseReserve.Add(OffenseReserve[i].ToCombatant(Faction.Offense, $"offres_{i}_{OffenseReserve[i].Id}"));
+                for (int i = 0; i < OffenseReserve.Count; i++) setup.OffenseReserve.Add(OffenseReserve[i].ToCombatant(Faction.Offense, $"offres_{i}_{OffenseReserve[i].Id}", lib));
             if (DefenseReserve != null)
-                for (int i = 0; i < DefenseReserve.Count; i++) setup.DefenseReserve.Add(DefenseReserve[i].ToCombatant(Faction.Defense, $"defres_{i}_{DefenseReserve[i].Id}"));
+                for (int i = 0; i < DefenseReserve.Count; i++) setup.DefenseReserve.Add(DefenseReserve[i].ToCombatant(Faction.Defense, $"defres_{i}_{DefenseReserve[i].Id}", lib));
             return setup;
         }
 
         // A general optionally brings a deputy (phó tướng) that takes ONE of its rows.
-        static void AddWithDeputy(List<Combatant> dst, GeneralDto g, Faction f, string pfx, int i)
+        static void AddWithDeputy(List<Combatant> dst, GeneralDto g, Faction f, string pfx, int i, FormationLibrary lib)
         {
-            var main = g.ToCombatant(f, $"{pfx}_{i}_{g.Id}");
+            var main = g.ToCombatant(f, $"{pfx}_{i}_{g.Id}", lib);
             if (g.Deputy != null && main.Rows > 1)
             {
                 int perRow = Math.Max(1, main.MaxTroops / main.Rows);
@@ -338,7 +365,7 @@ namespace Ctxd.Server
                 main.SyncTroops();
                 dst.Add(main);
 
-                var dep = g.Deputy.ToCombatant(f, $"{pfx}_{i}_{g.Id}_dep");
+                var dep = g.Deputy.ToCombatant(f, $"{pfx}_{i}_{g.Id}_dep", lib);
                 dep.DisplayName = (string.IsNullOrEmpty(g.Deputy.DisplayName) ? g.Deputy.Id : g.Deputy.DisplayName) + " (Phó)";
                 dep.Rows = 1; dep.MaxTroops = perRow; dep.Troops = perRow;
                 dep.Formation.Clear();
@@ -454,6 +481,10 @@ namespace Ctxd.Server
             var dto = Wire.Deserialize<StagesManifestDto>(File.ReadAllText(path));
             return dto?.Stages ?? new List<StageInfo>();
         }
+
+        /// <summary>Thư viện đội hình từ data/formations.json. Đọc mới mỗi lần gọi (không cache)
+        /// nên sửa file xong là trận SAU ăn ngay.</summary>
+        public static FormationLibrary LoadFormations() => FormationLoader.Load(ResolveDataDir());
 
         /// <summary>data/ next to the exe (copied), else walk up to find Server/data.</summary>
         public static string ResolveDataDir()

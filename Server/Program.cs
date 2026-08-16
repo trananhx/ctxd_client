@@ -67,7 +67,7 @@ namespace Ctxd.Server
 
             Console.WriteLine("== P1 session smoke (server-authoritative, in-process) ==");
             var dto = ScenarioLoader.Load();
-            var session = new BattleSession(dto.ToSetup());
+            var session = new BattleSession(dto.ToSetup(ScenarioLoader.LoadFormations()));
             var begin = session.Begin();
             var snap = session.Snapshot();
             Console.WriteLine($"  begin: {begin.Count} events; lineup ATT={snap.Offense.Queue.Count} DEF={snap.Defense.Queue.Count}");
