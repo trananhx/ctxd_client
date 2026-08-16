@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Threading;
 using Ctxd.Battle.Sim;
 using Ctxd.Battle.Sim.Net;
+using Newtonsoft.Json;
 
 namespace Ctxd.Server
 {
@@ -13,6 +14,7 @@ namespace Ctxd.Server
     ///   (default) server   — TcpListener 127.0.0.1:5005, server-authoritative battles.
     ///   selftest           — offline round-trip + in-process session smoke (no socket). Exit 0 = OK.
     ///   client             — connect to a running server and drive a scripted battle (manual e2e check).
+    ///   genformations      — ghi 4 preset đội hình ra data/formations.json.
     /// </summary>
     public static class Program
     {
@@ -21,10 +23,31 @@ namespace Ctxd.Server
             string mode = args.Length > 0 ? args[0].ToLowerInvariant() : "server";
             switch (mode)
             {
-                case "selftest": return SelfTest();
-                case "client":   return TestClient();
-                default:         new TcpServer().Run(); return 0;
+                case "selftest":     return SelfTest();
+                case "client":       return TestClient();
+                case "genformations": return GenFormations();
+                default:             new TcpServer().Run(); return 0;
             }
+        }
+
+        /// <summary>Ghi 4 preset ra data/formations.json, GIỮ NGUYÊN các đội hình người dùng đã tự soạn.</summary>
+        private static int GenFormations()
+        {
+            var dto = new FormationLibraryDto();
+            dto.Formations.AddRange(FormationPresets.All(4, 3));
+
+            string outPath = Path.Combine(ScenarioLoader.ResolveDataDir(), FormationLoader.FileName);
+            if (File.Exists(outPath))
+            {
+                var existing = Wire.Deserialize<FormationLibraryDto>(File.ReadAllText(outPath));
+                if (existing?.Formations != null)
+                    foreach (var f in existing.Formations)
+                        if (f != null && !dto.Formations.Exists(x => x.Id == f.Id)) dto.Formations.Add(f);
+            }
+
+            File.WriteAllText(outPath, JsonConvert.SerializeObject(dto, Formatting.Indented));
+            Console.WriteLine($"[server] đã ghi {dto.Formations.Count} đội hình vào '{outPath}'.");
+            return 0;
         }
 
         // ── selftest: proves the shared P0 contract + P1 session work offline ────

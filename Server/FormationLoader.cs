@@ -96,4 +96,87 @@ namespace Ctxd.Server
             return lib;
         }
     }
+
+    /// <summary>
+    /// Sinh 4 đội hình tái hiện đúng enum RowShape cũ. Công thức chép từ
+    /// Assets/Ctxd/Battle/BattleSideField.cs:190-202 — giữ ở MỘT chỗ để không chép tay ra JSON sai số.
+    /// </summary>
+    public static class FormationPresets
+    {
+        public const float DefaultBowDepth = 0.55f;
+        public const float DefaultWingOffset = 2.4f;
+
+        public static List<FormationDto> All(int rows, int groupsPerRow)
+            => new List<FormationDto>
+            {
+                Build("hangngang", rows, groupsPerRow),
+                Build("canhcung",  rows, groupsPerRow),
+                Build("canhtrai",  rows, groupsPerRow),
+                Build("canhphai",  rows, groupsPerRow),
+            };
+
+        public static FormationDto Build(string id, int rows, int groupsPerRow,
+                                         float bowDepth = DefaultBowDepth, float wingOffset = DefaultWingOffset)
+        {
+            rows = Math.Max(1, rows);
+            groupsPerRow = Math.Max(1, groupsPerRow);
+            var dto = new FormationDto { Id = id, Name = NameOf(id), Desc = DescOf(id) };
+            bool wing = id == "canhtrai" || id == "canhphai";
+            float side = id == "canhtrai" ? -wingOffset : wingOffset;
+            int rowCount = wing ? 1 : rows;          // cánh là MỘT cột bên hông, không nhiều hàng
+
+            for (int r = 0; r < rowCount; r++)
+                for (int gi = 0; gi < groupsPerRow; gi++)
+                {
+                    var cell = new FormationCellDto { Row = r };
+                    if (wing)
+                    {
+                        // BattleSideField: target = groupAxis*(sideSign*wingOffset) + rowAxis*(gi*0.8)
+                        cell.Neo = true;
+                        cell.X = side;
+                        cell.Y = gi * 0.8f;
+                    }
+                    else
+                    {
+                        // BattleSideField: target = rowAxis*rowSlot + groupAxis*(gi - (n-1)/2)
+                        cell.X = gi - (groupsPerRow - 1) * 0.5f;
+                        cell.Y = 0f;
+                        if (id == "canhcung" && groupsPerRow > 1 && bowDepth > 0f)
+                        {
+                            // chỉ hàng ĐANG giao tranh mới cong → nằm ở EX/EY
+                            float mid = (groupsPerRow - 1) * 0.5f;
+                            float t = (gi - mid) / Math.Max(1f, mid);
+                            cell.EX = cell.X;
+                            cell.EY = -(bowDepth * (1f - t * t));
+                        }
+                    }
+                    dto.Cells.Add(cell);
+                }
+            return dto;
+        }
+
+        static string NameOf(string id)
+        {
+            switch (id)
+            {
+                case "hangngang": return "Hàng Ngang";
+                case "canhcung":  return "Cánh Cung";
+                case "canhtrai":  return "Cánh Trái";
+                case "canhphai":  return "Cánh Phải";
+                default:          return id;
+            }
+        }
+
+        static string DescOf(string id)
+        {
+            switch (id)
+            {
+                case "hangngang": return "Dàn thẳng, trải đều quanh trục giữa.";
+                case "canhcung":  return "Thế chờ dàn thẳng; giáp lá cà thì tâm hàng nhô lên thành cung.";
+                case "canhtrai":  return "Cột quân neo bên hông TRÁI, luôn giao tranh.";
+                case "canhphai":  return "Cột quân neo bên hông PHẢI, luôn giao tranh.";
+                default:          return "";
+            }
+        }
+    }
 }
