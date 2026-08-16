@@ -114,3 +114,6 @@ InitTestScene*.unity*
 Assets/Screenshots/
 Assets/Screenshots.meta
 Assets/Testing.meta
+
+# Sao lưu lệnh `genformations` tạo trước khi ghi đè file cấu hình
+Server/data/*.bak

@@ -5,7 +5,6 @@ using System.Net.Sockets;
 using System.Threading;
 using Ctxd.Battle.Sim;
 using Ctxd.Battle.Sim.Net;
-using Newtonsoft.Json;
 
 namespace Ctxd.Server
 {
@@ -14,7 +13,7 @@ namespace Ctxd.Server
     ///   (default) server   — TcpListener 127.0.0.1:5005, server-authoritative battles.
     ///   selftest           — offline round-trip + in-process session smoke (no socket). Exit 0 = OK.
     ///   client             — connect to a running server and drive a scripted battle (manual e2e check).
-    ///   genformations      — ghi 4 preset đội hình ra data/formations.json.
+    ///   genformations      — sinh lại 4 preset vào data/formations.json (ĐÈ bản cùng Id, có .bak).
     /// </summary>
     public static class Program
     {
@@ -30,25 +29,42 @@ namespace Ctxd.Server
             }
         }
 
-        /// <summary>Ghi 4 preset ra data/formations.json, GIỮ NGUYÊN các đội hình người dùng đã tự soạn.</summary>
+        /// <summary>
+        /// Sinh lại 4 preset đội hình ra data/formations.json. Preset ĐÈ bản cùng Id — kể cả bản người dùng đã
+        /// chỉnh tay (đó chính là mục đích của lệnh: dựng lại preset chuẩn); đội hình mang Id KHÁC giữ nguyên.
+        /// Vì lệnh này xoá được công sức người dùng: sao lưu .bak trước khi ghi, và in rõ id nào bị đè / id nào giữ.
+        /// </summary>
         private static int GenFormations()
         {
-            var dto = new FormationLibraryDto();
-            dto.Formations.AddRange(FormationPresets.All(4, 3));
-
             string outPath = Path.Combine(ScenarioLoader.ResolveDataDir(), FormationLoader.FileName);
+
+            List<FormationDto> existing = null;
             if (File.Exists(outPath))
             {
-                var existing = Wire.Deserialize<FormationLibraryDto>(File.ReadAllText(outPath));
-                if (existing?.Formations != null)
-                    foreach (var f in existing.Formations)
-                        if (f != null && !dto.Formations.Exists(x => x.Id == f.Id)) dto.Formations.Add(f);
+                try { existing = Wire.Deserialize<FormationLibraryDto>(File.ReadAllText(outPath))?.Formations; }
+                catch (Exception e)
+                {
+                    // File hỏng → DỪNG, không ghi: ghi đè lúc này là xoá mất bản người dùng đang sửa dở.
+                    Console.WriteLine($"[server] '{outPath}' hỏng — KHÔNG ghi đè để giữ nguyên bản của bạn: {e.Message}");
+                    return 1;
+                }
+                string bak = outPath + ".bak";
+                File.Copy(outPath, bak, true);
+                Console.WriteLine($"[server] sao lưu bản cũ → '{bak}'.");
             }
 
-            File.WriteAllText(outPath, JsonConvert.SerializeObject(dto, Formatting.Indented));
+            var merged = FormationPresets.MergePresets(FormationPresets.All(4, 3), existing,
+                                                       out var overwritten, out var kept);
+            var dto = new FormationLibraryDto { Formations = merged };
+
+            File.WriteAllText(outPath, FormationLoader.ToJson(dto));
             Console.WriteLine($"[server] đã ghi {dto.Formations.Count} đội hình vào '{outPath}'.");
+            Console.WriteLine($"[server] đè {overwritten.Count} preset: {IdList(overwritten)}" +
+                              $" | giữ {kept.Count} của người dùng: {IdList(kept)}");
             return 0;
         }
+
+        private static string IdList(List<string> ids) => ids.Count == 0 ? "(không có)" : string.Join(", ", ids);
 
         // ── selftest: proves the shared P0 contract + P1 session work offline ────
         private static int _fail;

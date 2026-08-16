@@ -1,23 +1,31 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
+using System.Text;
 using Ctxd.Battle.Sim;
 using Ctxd.Battle.Sim.Net;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Ctxd.Server
 {
-    /// <summary>Một ô trong formations.json. Tên trường = tên khoá JSON (PascalCase), theo đúng lối các DTO khác.</summary>
+    /// <summary>Một ô trong formations.json. Tên trường = tên khoá JSON (PascalCase), theo đúng lối các DTO khác.
+    /// <para>Trường "0/false = mặc định" gắn DefaultValueHandling theo TỪNG TRƯỜNG để không ghi ra khi còn mặc định:
+    /// file này người dùng ĐỌC VÀ SỬA TAY, mà `"Scale": 0.0` trông y như dữ liệu hỏng với người không biết quy ước.
+    /// Theo TỪNG TRƯỜNG chứ TUYỆT ĐỐI không đụng settings toàn cục của Wire (bài học FxPhase). X/Y/Row vẫn luôn
+    /// được ghi: ô đặt đúng gốc {X:0,Y:0,Row:0} là hợp lệ, giấu đi thì người đọc không còn thấy ô đâu nữa.</para></summary>
     public sealed class FormationCellDto
     {
         public float X, Y;
         public float? EX, EY;
         public int Row;
-        public bool Neo;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Neo;
         public string Troop;
         public string VisualId;
-        public float Scale;
-        public int SpriteCols, SpriteRows;
-        public float Weight;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public float Scale;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int SpriteCols, SpriteRows;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public float Weight;
 
         public FormationCell ToCell(string formationId, List<string> warnings)
         {
@@ -39,6 +47,8 @@ namespace Ctxd.Server
     public sealed class FormationDto
     {
         public string Id, Name, Desc;
+        /// <summary>Mặc định 1.0 = không thưởng → không ghi ra file khi còn 1.0 (xem ghi chú ở FormationCellDto).</summary>
+        [DefaultValue(1.0)] [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
         public double NormalAtkMult = 1, NormalDefMult = 1, TacticAtkMult = 1, TacticDefMult = 1;
         public List<string> FavouredTroops;
         public List<FormationCellDto> Cells = new List<FormationCellDto>();
@@ -95,6 +105,60 @@ namespace Ctxd.Server
             Console.WriteLine($"[server] nạp {lib.Count} đội hình từ '{path}'.");
             return lib;
         }
+
+        /// <summary>Serializer CỤC BỘ cho việc ghi file cấu hình. Không dùng Wire vì Wire là định dạng MÁY
+        /// (một dòng, tối giản) — và tuyệt đối không được sửa settings toàn cục của Wire chỉ để đẹp file này.</summary>
+        private static readonly JsonSerializer HumanSerializer = JsonSerializer.Create(new JsonSerializerSettings
+        {
+            NullValueHandling = NullValueHandling.Ignore,
+        });
+
+        /// <summary>
+        /// Kết xuất thư viện thành JSON CHO NGƯỜI ĐỌC VÀ SỬA TAY: mỗi ô đúng MỘT dòng, chỉ khai trường có nghĩa.
+        /// <para>Chủ dự án sẽ sửa file này trực tiếp (hoặc qua tool) và bàn giao cho người khác config, nên định dạng
+        /// là một phần của tính năng — đừng thay bằng SerializeObject(Formatting.Indented): nó nở mỗi ô thành 14 dòng
+        /// toàn `null`/`0.0` và nghiền nát đội hình người dùng đã viết tay gọn gàng.</para>
+        /// </summary>
+        public static string ToJson(FormationLibraryDto dto)
+        {
+            // Lọc null TRƯỚC khi vào vòng lặp: bỏ qua giữa chừng sẽ để lại dấu phẩy thừa → file JSON hỏng.
+            var forms = new List<FormationDto>();
+            if (dto?.Formations != null)
+                foreach (var f in dto.Formations) if (f != null) forms.Add(f);
+
+            var sb = new StringBuilder();
+            sb.Append("{\n  \"Formations\": [\n");
+            for (int i = 0; i < forms.Count; i++)
+            {
+                var obj = JObject.FromObject(forms[i], HumanSerializer);
+                var cells = obj["Cells"] as JArray;
+                obj.Remove("Cells");                       // phần đầu xuống dòng từng trường, ô thì gom một dòng
+
+                sb.Append("    {\n");
+                foreach (var p in obj.Properties())
+                    sb.Append("      \"").Append(p.Name).Append("\": ").Append(p.Value.ToString(Formatting.None)).Append(",\n");
+                sb.Append("      \"Cells\": [\n");
+                for (int c = 0; cells != null && c < cells.Count; c++)
+                {
+                    sb.Append("        ").Append(OneLine(cells[c] as JObject));
+                    if (c < cells.Count - 1) sb.Append(',');
+                    sb.Append('\n');
+                }
+                sb.Append("      ]\n    }");
+                sb.Append(i < forms.Count - 1 ? "," : "").Append('\n');
+            }
+            sb.Append("  ]\n}\n");                          // newline cuối file
+            return sb.ToString();
+        }
+
+        /// <summary>Một ô → một dòng `{ "X": -1.0, "Y": 0.0, "Row": 0 }` (JToken.ToString lo phần escape).</summary>
+        private static string OneLine(JObject cell)
+        {
+            if (cell == null) return "{ }";
+            var parts = new List<string>();
+            foreach (var p in cell.Properties()) parts.Add($"\"{p.Name}\": {p.Value.ToString(Formatting.None)}");
+            return "{ " + string.Join(", ", parts) + " }";
+        }
     }
 
     /// <summary>
@@ -146,14 +210,45 @@ namespace Ctxd.Server
                             // chỉ hàng ĐANG giao tranh mới cong → nằm ở EX/EY
                             float mid = (groupsPerRow - 1) * 0.5f;
                             float t = (gi - mid) / Math.Max(1f, mid);
-                            cell.EX = cell.X;
-                            cell.EY = -(bowDepth * (1f - t * t));
+                            cell.EX = Zero(cell.X);
+                            cell.EY = Zero(-(bowDepth * (1f - t * t)));
                         }
                     }
                     dto.Cells.Add(cell);
                 }
             return dto;
         }
+
+        /// <summary>Gộp preset với thư viện sẵn có: preset THẮNG theo Id (đó chính là mục đích của lệnh sinh),
+        /// mọi đội hình Id khác của người dùng được GIỮ NGUYÊN và xếp sau.
+        /// <para><paramref name="overwritten"/> = id bản cũ bị preset đè (dữ liệu người dùng MẤT ở đó),
+        /// <paramref name="kept"/> = id của người dùng được giữ. Nơi gọi phải in cả hai ra — đè thì được,
+        /// nhưng đè trong IM LẶNG thì designer chỉnh xong bị xoá mà không hay biết.</para>
+        /// So Id không phân biệt hoa thường, khớp với cách FormationLibrary tra Id.</summary>
+        public static List<FormationDto> MergePresets(List<FormationDto> presets, List<FormationDto> existing,
+                                                      out List<string> overwritten, out List<string> kept)
+        {
+            var result = new List<FormationDto>();
+            overwritten = new List<string>();
+            kept = new List<string>();
+
+            if (presets != null)
+                foreach (var p in presets) if (p != null) result.Add(p);
+
+            if (existing != null)
+                foreach (var f in existing)
+                {
+                    if (f == null) continue;
+                    bool clash = result.Exists(x => string.Equals(x.Id, f.Id, StringComparison.OrdinalIgnoreCase));
+                    if (clash) overwritten.Add(f.Id);
+                    else { result.Add(f); kept.Add(f.Id); }
+                }
+            return result;
+        }
+
+        /// <summary>Xoá dấu âm của số 0 (-0.0 là số 0 hợp lệ theo IEEE754 nhưng trông như dữ liệu hỏng trong file
+        /// người dùng đọc). KHÔNG đụng công thức: mọi giá trị khác 0 giữ nguyên từng bit.</summary>
+        static float Zero(float v) => v == 0f ? 0f : v;
 
         static string NameOf(string id)
         {
