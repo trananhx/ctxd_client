@@ -296,8 +296,26 @@ namespace Ctxd.Server
             return c;
         }
 
-        /// <summary>Hệ số thưởng chỉ số của đội hình — cài ở Task 6.</summary>
-        private static void ApplyFormationBonus(Combatant c, FormationSpec spec) { }
+        /// <summary>Hệ số thưởng chỉ số của đội hình. Nhân lên chỉ số GỐC, trước mọi hệ số khác.
+        /// Hệ số &lt;= 0 coi như KHÔNG KHAI (dùng 1.0) — theo đúng quy ước "0 = mặc định" của cả lược
+        /// đồ; nếu không, gõ 0 với ý "không thưởng" sẽ xoá sạch chỉ số của tướng.</summary>
+        private static void ApplyFormationBonus(Combatant c, FormationSpec spec)
+        {
+            if (spec == null) return;
+            var s = c.Stats;
+            s.NormalAtk *= Mult(spec.NormalAtkMult, spec.Id, "NormalAtkMult");
+            s.NormalDef *= Mult(spec.NormalDefMult, spec.Id, "NormalDefMult");
+            s.TacticAtk *= Mult(spec.TacticAtkMult, spec.Id, "TacticAtkMult");
+            s.TacticDef *= Mult(spec.TacticDefMult, spec.Id, "TacticDefMult");
+            c.Stats = s;   // GeneralStats là struct — phải gán lại
+        }
+
+        private static float Mult(float v, string formationId, string field)
+        {
+            if (v > 0f) return v;
+            Console.WriteLine($"[server] cảnh báo: đội hình '{formationId}' có {field} = {v} (<= 0) — coi như không khai, dùng 1.0.");
+            return 1f;
+        }
 
         /// <summary>Composite "Lực chiến (战力)" — a display-only power stat (NOT damage). Server-owned formula.</summary>
         public int Power()
@@ -355,7 +373,14 @@ namespace Ctxd.Server
         static void AddWithDeputy(List<Combatant> dst, GeneralDto g, Faction f, string pfx, int i, FormationLibrary lib)
         {
             var main = g.ToCombatant(f, $"{pfx}_{i}_{g.Id}", lib);
-            if (g.Deputy != null && main.Rows > 1)
+
+            // Đội hình thư viện THẮNG phó tướng: tách phó tướng sẽ dựng lại uniform và xoá sạch
+            // hình học của thư viện, trong khi FormationId vẫn còn -> gói tin nói dối. Thà bỏ phó
+            // tướng và nói to, còn hơn âm thầm vẽ sai đội hình mà người config vừa xếp.
+            if (g.Deputy != null && !string.IsNullOrEmpty(main.FormationId))
+                Console.WriteLine($"[server] cảnh báo: tướng '{g.Id}' khai cả FormationId '{main.FormationId}' lẫn Deputy — BỎ QUA phó tướng để giữ đội hình.");
+
+            if (g.Deputy != null && main.Rows > 1 && string.IsNullOrEmpty(main.FormationId))
             {
                 int perRow = Math.Max(1, main.MaxTroops / main.Rows);
                 int mainRows = main.Rows - 1;
