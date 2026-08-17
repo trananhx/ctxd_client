@@ -18,5 +18,6 @@ MonoBehaviour:
   prefab: {fileID: 6147075138606567496, guid: 227260c2835efff469d683409aa391bd, type: 3}
   resourcesPath: sprite/eff/wujiangjuexing
   fps: 16
-  scale: 1.5
-  lifetime: 1.5
+  scale: 1.4
+  lifetime: 1.4
+  loopUntilRemoved: 0

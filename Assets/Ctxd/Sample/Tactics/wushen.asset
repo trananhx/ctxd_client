@@ -21,6 +21,8 @@ MonoBehaviour:
   fixedPower: 2.5
   confusionTurns: 0
   pushbackTroops: 0
+  useRuleProgram: 0
+  ruleSteps: []
   castEffect: {fileID: 11400000, guid: ae1e7ef61f9704d4bad226553c42027d, type: 2}
   nameBanner: {fileID: 0}
   casterPortrait: {fileID: 0}

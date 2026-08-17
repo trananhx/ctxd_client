@@ -18,5 +18,6 @@ MonoBehaviour:
   prefab: {fileID: 8518882902281549880, guid: ccb66c56a8c74734fb916f3caddf82f3, type: 3}
   resourcesPath: sprite/eff/WuShenFuTi
   fps: 16
-  scale: 1.5
-  lifetime: 1.5
+  scale: 1.4
+  lifetime: 1.4
+  loopUntilRemoved: 0

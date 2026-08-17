@@ -32,3 +32,4 @@ MonoBehaviour:
   startAwakened: 0
   fiveStar: 0
   defaultFormation: {fileID: 11400000, guid: cc1c79dc22a529547bcab99237e5b22d, type: 2}
+  terrainBonuses: []
