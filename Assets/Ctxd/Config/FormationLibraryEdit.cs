@@ -152,6 +152,29 @@ namespace Ctxd.Config
             return true;
         }
 
+        /// <summary>
+        /// Đặt một đội hình CÓ SẴN NỘI DUNG vào thư viện, cố gắng đúng chỗ cũ
+        /// (<paramref name="viTriMuon"/> ngoài khoảng → xếp vào cuối). Trả về chỗ đã đặt, -1 nếu
+        /// không đặt được.
+        /// <para>Sinh ra cho ĐÚNG MỘT việc: khôi phục đội hình vừa tạo mà chưa kịp Lưu, sau khi
+        /// Unity nạp lại miền ứng dụng — lúc đó thư viện vừa đọc lại từ đĩa nên không có nó, còn
+        /// nội dung thì vẫn nằm trong ảnh chụp phiên (xem
+        /// <see cref="FormationEditSession.ChuaCoTrongFile"/>).</para>
+        /// <para>KHÔNG kiểm trùng Id và KHÔNG tự sinh Id mới: nơi gọi phải chắc chắn Id này chưa ai
+        /// dùng (đường gọi duy nhất đã tra Id trong thư viện và không thấy gì). Kiểm ở đây thì cách
+        /// xử duy nhất còn lại là lặng lẽ ĐỔI Id của đội hình người dùng đang xếp dở — đúng loại
+        /// "giúp đỡ" mà cả công cụ này sinh ra để chữa.</para>
+        /// </summary>
+        public static int DatLai(FormationLibraryDto lib, FormationDto dto, int viTriMuon)
+        {
+            if (lib == null || dto == null) return -1;
+            if (lib.Formations == null) lib.Formations = new List<FormationDto>();
+
+            int i = viTriMuon < 0 || viTriMuon > lib.Formations.Count ? lib.Formations.Count : viTriMuon;
+            lib.Formations.Insert(i, dto);
+            return i;
+        }
+
         // ── Đổi Id ───────────────────────────────────────────────────────────────
 
         /// <summary>

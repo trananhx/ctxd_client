@@ -202,6 +202,109 @@ namespace Ctxd.Tests
             Assert.Equal(1, new FormationEditSession { Id = "MUITEN", ChiSo = -1 }.TimChoTrong(ThuVien("a", "muiten")));
         }
 
+        // ---------- 4b. ĐỘI HÌNH VỪA TẠO chưa kịp lưu ----------
+        //
+        //  Hai ca dưới đây TRÔNG Y HỆT NHAU với `TimChoTrong` — cùng trả -1 — mà cách xử phải NGƯỢC
+        //  nhau. Cờ `ChuaCoTrongFile` là mảnh tin duy nhất phân biệt chúng, nên cả hai nhánh đều
+        //  phải có test riêng: sai nhánh nào cũng ra một loại mất mát khác nhau.
+
+        [Fact]
+        public void Doi_Hinh_VUA_TAO_Duoc_Goi_Kem_Co_Va_Giu_Nguyen_Noi_Dung()
+        {
+            // Người dùng bấm "Thêm mới", xếp vài ô, rồi sực nhớ sửa một dòng C#. File chưa hề có
+            // đội hình này — không có cờ thì lúc phục hồi ta tưởng nó bị xoá và vứt sạch công họ.
+            var m = FormationEditModel.Open(new FormationDto { Id = "doihinh_2", Name = "Đội hình mới" });
+            m.AddCell(-1f, 0f, 0);
+            m.AddCell(1f, 0f, 0);
+
+            var p = FormationEditSession.Unpack(FormationEditSession.Pack(m, 5, true));
+
+            Assert.True(p.ChuaCoTrongFile);
+            Assert.Equal(-1, p.TimChoTrong(ThuVien("a", "b")));      // đúng là file không có nó
+            Assert.Equal(2, p.DungLaiMoHinh().Cells.Count);          // nhưng nội dung còn nguyên
+            Assert.Equal("doihinh_2", p.DoiHinh.Id);
+        }
+
+        [Fact]
+        public void Khong_Noi_Gi_Thi_Mac_Dinh_La_DA_CO_TREN_DIA_Tuc_Duong_AN_TOAN()
+        {
+            // Mặc định phải là đường KHÔNG hồi sinh: nơi gọi quên khai cờ thì cùng lắm là mất một
+            // bản nháp (có cảnh báo), chứ không phải dựng lại thứ người ta cố ý xoá rồi ghi đè.
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            Assert.False(FormationEditSession.Unpack(FormationEditSession.Pack(m, 0)).ChuaCoTrongFile);
+        }
+
+        [Fact]
+        public void Doi_Hinh_Chua_Co_Trong_File_KHONG_Duoc_Roi_Ve_Chi_So_Cu()
+        {
+            // Cái bẫy: bản NHÂN BẢN nằm CHÈN GIỮA danh sách, nên chỉ số lúc gói (2) vẫn nằm trong
+            // khoảng của thư viện đọc từ đĩa — mà ô số 2 ấy là một đội hình KHÁC. Rơi về chỉ số là
+            // trả người dùng về ô của người khác, rồi lần Lưu sau ghi đè mất đội hình đó.
+            var p = new FormationEditSession { Id = "muiten_2", ChiSo = 2, ChuaCoTrongFile = true };
+            Assert.Equal(-1, p.TimChoTrong(ThuVien("a", "b", "c", "d")));
+
+            // Còn đội hình ĐÃ có trên đĩa thì vẫn rơi về chỉ số như cũ (ca "vừa gõ Id mới").
+            var q = new FormationEditSession { Id = "ten-vua-go", ChiSo = 2 };
+            Assert.Equal(2, q.TimChoTrong(ThuVien("a", "b", "c", "d")));
+        }
+
+        [Fact]
+        public void Dat_Lai_Vao_DUNG_Cho_Cu_Va_Khong_Dung_Cai_Nao_Khac()
+        {
+            var lib = new FormationLibraryDto();
+            lib.Formations.AddRange(ThuVien("a", "b", "c"));
+            var moi = new FormationDto { Id = "vuatao" };
+
+            int i = FormationLibraryEdit.DatLai(lib, moi, 1);
+
+            Assert.Equal(1, i);
+            Assert.Same(moi, lib.Formations[1]);
+            Assert.Equal(new[] { "a", "vuatao", "b", "c" }, lib.Formations.Select(f => f.Id).ToArray());
+        }
+
+        [Fact]
+        public void Dat_Lai_Cho_Cu_Khong_Con_Thi_Xep_Vao_Cuoi_Chu_Khong_Nem()
+        {
+            // Thư viện co lại giữa chừng (ai đó xoá bớt trong file). Mất chỗ cũ thì đành xếp cuối —
+            // nhưng KHÔNG được mất nội dung, và KHÔNG được đè lên ai.
+            var lib = new FormationLibraryDto();
+            lib.Formations.AddRange(ThuVien("a"));
+
+            Assert.Equal(1, FormationLibraryEdit.DatLai(lib, new FormationDto { Id = "x" }, 9));
+            Assert.Equal(2, FormationLibraryEdit.DatLai(lib, new FormationDto { Id = "y" }, -1));
+            Assert.Equal(new[] { "a", "x", "y" }, lib.Formations.Select(f => f.Id).ToArray());
+
+            Assert.Equal(-1, FormationLibraryEdit.DatLai(null, new FormationDto(), 0));
+            Assert.Equal(-1, FormationLibraryEdit.DatLai(lib, null, 0));
+            Assert.Equal(3, lib.Formations.Count);
+        }
+
+        [Fact]
+        public void Vong_Tron_Kin_Cua_Doi_Hinh_VUA_TAO_Dat_Lai_Xong_Van_Y_Nguyen()
+        {
+            // Đúng đường tab đi: gói (kèm cờ) → thư viện nạp lại từ đĩa KHÔNG có nó → đặt lại →
+            // nội dung phải giống từng ký tự khi ghi ra file.
+            var m = FormationEditModel.Open(new FormationDto { Id = "vuatao", Name = "Đội hình mới" });
+            m.AddCell(-1f, 0f, 0);
+            m.AddCell(0f, -0.5f, 1);
+            var truoc = m.ToDto();
+
+            var p = FormationEditSession.Unpack(FormationEditSession.Pack(m, 1, true));
+            var libTuDia = new FormationLibraryDto();
+            libTuDia.Formations.AddRange(ThuVien("a", "b"));
+
+            // Chỉ số 1 vẫn nằm trong khoảng, nhưng ô đó là đội hình "b" của người khác.
+            Assert.Equal(-1, p.TimChoTrong(libTuDia.Formations));
+            int i = FormationLibraryEdit.DatLai(libTuDia, p.DoiHinh, p.ChiSo);
+            Assert.Equal(1, i);
+            Assert.Equal(3, libTuDia.Formations.Count);             // ĐẶT XEN, không đè ai
+            Assert.Equal("b", libTuDia.Formations[2].Id);
+
+            var lib1 = new FormationLibraryDto(); lib1.Formations.Add(truoc);
+            var lib2 = new FormationLibraryDto(); lib2.Formations.Add(libTuDia.Formations[i]);
+            Assert.Equal(FormationLoader.ToJson(lib1), FormationLoader.ToJson(lib2));
+        }
+
         // ---------- 5. vòng tròn kín đúng như tab dùng ----------
 
         [Fact]

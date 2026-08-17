@@ -100,6 +100,22 @@ Muốn *giảm* chỉ số thì ghi số dương nhỏ hơn 1, ví dụ `0.9`.
 Bốn hệ số nhân lên chỉ số **gốc** của tướng, trước mọi hệ số khác (thiên phú địa hình,
 khắc chế binh chủng…).
 
+#### Đặt `Id` thế nào cho hợp lệ
+
+`Id` đội hình **không bao giờ thành tên file** (chỉ `Id` **màn chơi** mới thành `<Id>.json`),
+nên nó thoáng hơn bạn tưởng:
+
+- **Chữ có dấu được phép** — `"mũitên"` là `Id` hợp lệ. Nhưng `Name` mới là chỗ dành cho tên
+  đọc được (`"Mũi Tên"`), còn `Id` nên ngắn và dễ gõ vì bạn sẽ chép nó sang `roster.json`.
+- **Không được có khoảng trắng** — nó vô hình, gõ thừa một cái là hai `Id` trông y hệt nhau
+  mà máy coi là hai thứ khác nhau.
+- **Không được có** `" ' \ / : ; , . = # [ ] ( ) { } < > | ? *` — mấy dấu này làm hỏng đường
+  dẫn mà bộ soát lỗi in ra (`Formations[2](muiten).Cells[3]`), tức là báo lỗi xong bạn không
+  đọc ra nó đang nói về ô nào.
+
+Cửa sổ **CTXD → Bàn Công Cụ** chặn sẵn các luật trên khi bạn đổi `Id` và nói rõ lý do; sửa
+tay thẳng vào file thì không ai chặn, nên nhớ chạy `validate` sau đó.
+
 ### 2.2 Trường của một Ô (`Cells`)
 
 | Trường | Kiểu | Mặc định | Ý nghĩa |
@@ -133,6 +149,11 @@ Ghi chú thêm:
 ## 3. Thêm một đội hình mới trong 4 bước
 
 Ví dụ thật, chạy được: đội hình **Chữ V** cho Hoàng Trung.
+
+> **Không thích gõ tay?** Trong Unity: **CTXD → Bàn Công Cụ → tab Đội hình**, cột trái có
+> **`+ Thêm mới`** · **`Nhân bản`** · **`Xoá`**, và các ô thì kéo thả ngay trên sân. Nó sinh
+> `Id` chưa ai dùng, chặn `Id` trùng, và **hỏi lại kèm danh sách chỗ đang trỏ tới** trước khi
+> bạn xoá hay đổi `Id`. Bước 2 và 3 dưới đây (trỏ tướng, sửa `Rows`) thì vẫn phải làm tay.
 
 ### Bước 1 — mở `Server/data/formations.json`, thêm một mục vào `Formations`
 

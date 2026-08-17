@@ -39,9 +39,29 @@ namespace Ctxd.Config
         public int Selected = -1;
         public bool TheChien;
 
+        /// <summary>
+        /// Lúc gói, đội hình này CHƯA HỀ CÓ trong file trên đĩa — người dùng vừa bấm "Thêm mới"
+        /// hoặc "Nhân bản" mà chưa kịp Lưu.
+        /// <para><b>Cờ này chia đôi hai ca trông y hệt nhau</b> — cùng là "tra Id trong file không
+        /// thấy gì" — mà cách xử phải NGƯỢC nhau:</para>
+        /// <list type="number">
+        /// <item>cờ BẬT: đội hình mới tinh, chưa ai ghi ra đĩa. Vứt đi là mất trắng công người ta
+        /// vừa xếp, nên phải ĐẶT LẠI vào thư viện, giữ nguyên nội dung và giữ nguyên trạng thái
+        /// chưa lưu.</item>
+        /// <item>cờ TẮT: đội hình từng có trên đĩa mà nay không còn — ai đó vừa xoá nó khỏi file
+        /// hoặc đổi Id từ bên ngoài. Ở đây TUYỆT ĐỐI không được lặng lẽ hồi sinh: làm thế là dựng
+        /// lại thứ người ta cố ý xoá, rồi lần Lưu sau ghi đè lên file của họ. Nơi gọi phải kêu to
+        /// và để người dùng tự quyết.</item>
+        /// </list>
+        /// </summary>
+        public bool ChuaCoTrongFile;
+
         /// <summary>Gói mô hình đang sửa thành một chuỗi. <c>null</c> nghĩa là "không có gì để giữ"
-        /// — nơi gọi cứ ghi thẳng, mở lại sẽ ra <c>null</c>.</summary>
-        public static string Pack(FormationEditModel m, int chiSo)
+        /// — nơi gọi cứ ghi thẳng, mở lại sẽ ra <c>null</c>.
+        /// <para><paramref name="chuaCoTrongFile"/> mặc định false = "đội hình này đã có trên đĩa",
+        /// tức đường AN TOÀN (không hồi sinh gì hết). Nơi gọi phải chủ động nói ngược lại — xem
+        /// <see cref="ChuaCoTrongFile"/>.</para></summary>
+        public static string Pack(FormationEditModel m, int chiSo, bool chuaCoTrongFile = false)
         {
             if (m == null) return null;
             var p = new FormationEditSession
@@ -52,6 +72,7 @@ namespace Ctxd.Config
                 Dirty = m.Dirty,
                 Selected = m.Selected,
                 TheChien = m.TheChien,
+                ChuaCoTrongFile = chuaCoTrongFile,
             };
             try { return Wire.Serialize(p); }
             catch { return null; }          // gói hỏng thì thà mất phiên còn hơn làm sập cửa sổ Editor
@@ -74,8 +95,10 @@ namespace Ctxd.Config
         /// Chỗ của đội hình này trong thư viện vừa nạp lại. Tra theo <see cref="Id"/> trước (bền khi
         /// thư viện bị xáo thứ tự), rơi về <see cref="ChiSo"/> khi trượt — đó đúng là ca người dùng
         /// vừa gõ một Id mới rồi Unity biên dịch lại, và ta vẫn phải trả họ về ĐÚNG chỗ cũ.
-        /// <para>-1 = không còn chỗ nào nhận: đội hình đã bị xoá khỏi file từ bên ngoài. Nơi gọi phải
-        /// NÓI RA chứ không được lặng lẽ dựng lại vào một chỗ bất kỳ.</para>
+        /// <para>-1 = không còn chỗ nào nhận. Hai ca rất khác nhau cùng ra -1, và
+        /// <see cref="ChuaCoTrongFile"/> là thứ phân biệt chúng: đội hình VỪA TẠO chưa kịp lưu (đặt
+        /// lại được) hay đội hình bị người khác xoá khỏi file (KHÔNG được lặng lẽ dựng lại vào một
+        /// chỗ bất kỳ — nơi gọi phải NÓI RA).</para>
         /// </summary>
         public int TimChoTrong(List<FormationDto> thuVien)
         {
@@ -84,6 +107,13 @@ namespace Ctxd.Config
                 for (int i = 0; i < thuVien.Count; i++)
                     if (thuVien[i] != null && string.Equals(thuVien[i].Id, Id, StringComparison.OrdinalIgnoreCase))
                         return i;
+
+            // Đội hình CHƯA CÓ TRONG FILE thì chỉ số lúc gói KHÔNG ánh xạ sang thư viện vừa đọc từ
+            // đĩa: thư viện lúc gói còn có cả nó, mà bản NHÂN BẢN lại nằm chèn vào GIỮA danh sách.
+            // Rơi về chỉ số ở đây là trả người dùng về đúng ô của một đội hình KHÁC, rồi lần Lưu
+            // sau ghi đè mất đội hình đó ra file. Trả -1 để nơi gọi ĐẶT XEN vào (không đè ai cả).
+            if (ChuaCoTrongFile) return -1;
+
             return ChiSo >= 0 && ChiSo < thuVien.Count ? ChiSo : -1;
         }
 

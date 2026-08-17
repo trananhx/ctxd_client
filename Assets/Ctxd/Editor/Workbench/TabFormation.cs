@@ -48,6 +48,15 @@ namespace Ctxd.EditorTools
         /// thấy nó còn nguyên.</para></summary>
         bool _thuVienBan;
 
+        /// <summary>
+        /// Những đội hình VỪA TẠO trong phiên này mà chưa hề ra tới đĩa (nhận diện theo ĐỐI TƯỢNG,
+        /// không theo Id — Id còn đổi được).
+        /// <para>Để làm gì: lúc Unity sắp nạp lại miền ứng dụng, ảnh chụp phiên phải nói rõ đội hình
+        /// đang mở có trong file hay không, vì hai ca "tra Id không thấy" được xử NGƯỢC nhau (xem
+        /// <see cref="FormationEditSession.ChuaCoTrongFile"/>). Một cờ đúng/sai không đủ: thêm A rồi
+        /// thêm B rồi xoá B thì cái đang mở lại là A — vẫn chưa có trên đĩa.</para></summary>
+        readonly HashSet<FormationDto> _chuaRaDia = new HashSet<FormationDto>();
+
         /// <summary>Id đang GÕ DỞ trong ô nhập, chưa áp vào thư viện. Phải là bản nháp chứ không
         /// phải gán thẳng mỗi phím: đổi Id có thể làm hỏng chỗ khác nên nó cần một hộp thoại xác
         /// nhận, mà hộp thoại bật lên theo từng phím gõ thì không ai dùng nổi.</summary>
@@ -56,6 +65,10 @@ namespace Ctxd.EditorTools
         /// <summary>Lý do lần đổi Id gần nhất bị từ chối (tiếng Việt, do
         /// <see cref="FormationLibraryEdit"/> nói). "" = không có gì để báo.</summary>
         string _loiSuaId = "";
+
+        /// <summary>Khung nhắc dưới ô Id sẽ vẽ ở lần này: 0 = không vẽ · 1 = câu lỗi · 2 = "bấm Đổi
+        /// mới áp". Chốt Ở SỰ KIỆN LAYOUT và giữ nguyên cho cả frame — xem <see cref="VeOSuaId"/>.</summary>
+        int _khungNhacId;
 
         Vector2 _cuonDS, _cuonPhai;
         float _pxDonVi = 62f;
@@ -122,6 +135,7 @@ namespace Ctxd.EditorTools
 
             _lib = tam;
             _thuVienBan = false;
+            _chuaRaDia.Clear();                 // vừa ghi xong: KHÔNG còn cái nào "chưa ra tới đĩa"
             if (_mh != null) _mh.MarkSaved();   // KHÔNG nạp lại: nạp lại là quét sạch ngăn xếp hoàn tác
             _loiLuu = "";
             return true;
@@ -152,34 +166,60 @@ namespace Ctxd.EditorTools
         //  Không gói lại thì người dùng xếp quân hai mươi phút, sực nhớ sửa một dòng C#, quay lại
         //  thấy sân trống — và KHÔNG MỘT LỜI báo là vừa mất cái gì.
 
-        public string LuuPhien() => FormationEditSession.Pack(_mh, _iDoiHinh);
+        public string LuuPhien() => FormationEditSession.Pack(_mh, _iDoiHinh, DoiHinhDangMoChuaRaDia);
+
+        /// <summary>Đội hình ĐANG MỞ có phải thứ vừa tạo mà chưa hề ghi ra đĩa không. Đây là mảnh
+        /// tin duy nhất giúp lần khôi phục sau phân biệt "đội hình mới chưa lưu" với "đội hình bị
+        /// người khác xoá khỏi file" — hai ca xử ngược nhau.</summary>
+        bool DoiHinhDangMoChuaRaDia
+            => CoDoiHinhDangMo && _chuaRaDia.Contains(_lib.Formations[_iDoiHinh]);
 
         public void KhoiPhucPhien(string phien) => _phienCho = phien;
 
         /// <summary>Áp ảnh chụp phiên trước lên thư viện VỪA NẠP LẠI — gọi ngay sau khi đọc file, vì
         /// trước đó chưa có thư viện để mà tra đội hình nào.
-        /// <para>Không tìm ra chỗ (đội hình bị xoá khỏi file từ bên ngoài) thì KÊU TO chứ không lặng
-        /// lẽ dựng lại vào một chỗ bất kỳ — dựng nhầm chỗ rồi bấm Lưu là đè mất đội hình khác.</para></summary>
+        /// <para>Không tìm ra chỗ thì đi một trong HAI đường, tuỳ
+        /// <see cref="FormationEditSession.ChuaCoTrongFile"/>: đội hình vừa tạo chưa kịp lưu thì đặt
+        /// lại vào thư viện (không thì mất trắng); còn đội hình bị người khác xoá khỏi file thì KÊU
+        /// TO chứ tuyệt đối không lặng lẽ hồi sinh — dựng lại thứ người ta cố ý xoá rồi bấm Lưu là
+        /// ghi đè lên file của họ.</para></summary>
         void ApPhienDaCat()
         {
             var p = FormationEditSession.Unpack(_phienCho);
             _phienCho = null;
             if (p == null || _lib == null) return;
 
+            bool vuaTao = false;
             int i = p.TimChoTrong(_lib.Formations);
             if (i < 0)
             {
-                _canhBaoPhien = $"Unity vừa biên dịch lại script. Bản sửa dở của đội hình \"{p.Id}\" ĐÃ được "
-                              + "giữ lại, nhưng trong formations.json không còn chỗ nào nhận nó (đội hình bị "
-                              + "xoá hoặc đổi Id từ bên ngoài) nên KHÔNG khôi phục được. Kiểm lại file trước "
-                              + "khi bấm Lưu.";
-                return;
+                if (!p.ChuaCoTrongFile)
+                {
+                    _canhBaoPhien = $"Unity vừa biên dịch lại script. Bản sửa dở của đội hình \"{p.Id}\" ĐÃ được "
+                                  + "giữ lại, nhưng trong formations.json không còn chỗ nào nhận nó (đội hình bị "
+                                  + "xoá hoặc đổi Id từ bên ngoài) nên KHÔNG khôi phục được. Kiểm lại file trước "
+                                  + "khi bấm Lưu.";
+                    return;
+                }
+                // Đội hình VỪA TẠO chưa kịp Lưu: file không có nó là chuyện đương nhiên, không phải
+                // dấu hiệu ai đó vừa xoá. Đặt lại đúng chỗ cũ, giữ nguyên trạng thái CHƯA LƯU.
+                i = FormationLibraryEdit.DatLai(_lib, p.DoiHinh, p.ChiSo);
+                if (i < 0) return;
+                vuaTao = true;
+                _thuVienBan = true;
+                _chuaRaDia.Add(_lib.Formations[i]);
             }
 
             _iDoiHinh = i;
             _mh = p.DungLaiMoHinh();
             DongBoOSuaId();
-            if (p.Dirty)
+
+            if (vuaTao)
+                _canhBaoPhien = $"Unity vừa biên dịch lại script. Đội hình \"{p.Id}\" bạn VỪA TẠO chưa kịp Lưu "
+                              + "nên nó không có trong formations.json — nội dung đã được ĐẶT LẠI vào thư viện và "
+                              + "vẫn đang ở trạng thái CHƯA LƯU (bấm Lưu mới ra tới đĩa). Lịch sử hoàn tác thì "
+                              + "không giữ qua được, nút Hoàn tác bắt đầu lại từ đây.";
+            else if (p.Dirty)
                 _canhBaoPhien = "Unity vừa biên dịch lại script. Bản sửa DỞ đã được khôi phục và vẫn đang ở "
                               + "trạng thái CHƯA LƯU — nhưng LỊCH SỬ HOÀN TÁC thì không giữ qua được, nút "
                               + "Hoàn tác bắt đầu lại từ đây.";
@@ -284,6 +324,9 @@ namespace Ctxd.EditorTools
         void NhanDoiHinhVuaTao(FormationDto moi)
         {
             _thuVienBan = true;       // chưa ra tới đĩa — nút Lưu phải sáng, đóng cửa sổ phải hỏi
+            // Ghi sổ "chưa ra tới đĩa": nhờ nó mà một lần Unity biên dịch lại giữa chừng không
+            // thổi bay đội hình vừa tạo (xem FormationEditSession.ChuaCoTrongFile).
+            _chuaRaDia.Add(moi);
             MoDoiHinh(_lib.Formations.IndexOf(moi));
         }
 
@@ -312,6 +355,7 @@ namespace Ctxd.EditorTools
 
             if (!FormationLibraryEdit.XoaTaiChiSo(_lib, _iDoiHinh)) return;
             _thuVienBan = true;
+            _chuaRaDia.Remove(f);         // đã xoá khỏi thư viện thì cũng xoá khỏi sổ theo dõi
 
             // Dời sang cái kế bên chứ không văng về chỗ trống — xoá liền tay mấy cái là việc thường.
             int ke = Math.Min(_iDoiHinh, _lib.Formations.Count - 1);
@@ -463,6 +507,7 @@ namespace Ctxd.EditorTools
             EditorGUILayout.BeginHorizontal();
             _idNhap = EditorGUILayout.TextField(Nhan(spec, "Id"), _idNhap ?? "");
 
+            // Nút LUÔN được vẽ, chỉ xám đi khi chưa có gì để áp — làm mờ thì không đổi số ô vẽ ra.
             bool doi = !string.Equals((_idNhap ?? "").Trim(), _mh.Id ?? "", StringComparison.Ordinal);
             using (new EditorGUI.DisabledScope(!doi))
                 if (GUILayout.Button(new GUIContent("Đổi", "Áp Id vừa gõ (kiểm trùng, và cảnh báo nếu "
@@ -470,9 +515,17 @@ namespace Ctxd.EditorTools
                     _xinLenh = Lenh.DoiId;
             EditorGUILayout.EndHorizontal();
 
-            if (!string.IsNullOrEmpty(_loiSuaId))
-                EditorGUILayout.HelpBox(_loiSuaId, MessageType.Error);
-            else if (doi)
+            // SỐ Ô VẼ RA KHÔNG ĐƯỢC ĐỔI giữa các sự kiện trong CÙNG một frame. `doi` thì đổi ngay
+            // giữa frame — ô nhập ở trên trả về giá trị MỚI ngay trong sự kiện phím gõ, sau khi
+            // IMGUI đã đo xong bố cục ở sự kiện Layout. Quyết định "vẽ mấy khung" ngay tại đây là
+            // đúng công thức của lỗi "Getting control N's position in a group with only N controls",
+            // và IMGUI bỏ dở cả lần vẽ đó. Vì vậy: CHỐT lựa chọn ở sự kiện Layout rồi bám theo.
+            if (Event.current.type == EventType.Layout)
+                _khungNhacId = !string.IsNullOrEmpty(_loiSuaId) ? 1 : (doi ? 2 : 0);
+
+            if (_khungNhacId == 1)
+                EditorGUILayout.HelpBox(string.IsNullOrEmpty(_loiSuaId) ? " " : _loiSuaId, MessageType.Error);
+            else if (_khungNhacId == 2)
                 EditorGUILayout.HelpBox("Id mới chỉ được áp khi bấm nút \"Đổi\".", MessageType.None);
         }
 
@@ -893,6 +946,7 @@ namespace Ctxd.EditorTools
             _mh = null;
             _loiLuu = "";
             _thuVienBan = false;                 // vừa đọc từ đĩa: RAM và đĩa đang bằng nhau
+            _chuaRaDia.Clear();
             _lib = ConfigDocStore.ReadFormations(dir, out _loiNap);
             if (_lib != null && _lib.Formations.Count > 0) MoDoiHinh(0);
             ApPhienDaCat();          // đè lên đội hình mặc định ở trên nếu có việc đang làm dở
