@@ -20,5 +20,9 @@
     <Compile Include="..\..\Server\BattleSession.cs" />
     <Compile Include="..\..\Server\ScenarioLoader.cs" />
     <!-- FormationLoader.cs ĐÃ dời sang Assets\Ctxd\Config\ (glob ở trên đã gom) — kê thêm ở đây là trùng file. -->
+    <!-- Bàn công cụ web: WorkbenchApi.SchemaJson() là HỢP ĐỒNG với trang web, phải có test giữ.
+         Gom cả thư mục thay vì kê từng file — một file mới lặng lẽ không có test là đúng thứ quy
+         ước này sinh ra để chặn. -->
+    <Compile Include="..\..\Server\Workbench\**\*.cs" />
   </ItemGroup>
 </Project>

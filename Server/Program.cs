@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Threading;
 using Ctxd.Battle.Sim;
 using Ctxd.Battle.Sim.Net;
+using Ctxd.Server.Workbench;
 
 namespace Ctxd.Server
 {
@@ -16,6 +17,8 @@ namespace Ctxd.Server
     ///   genformations      — sinh lại 4 preset vào data/formations.json (ĐÈ bản cùng Id, có .bak).
     ///   gendocs            — sinh docs/config-reference.md từ ConfigSchema (bảng mô tả 106 trường).
     ///   validate           — soát lỗi mọi file trong Server/data/ và in ra chỗ sai. Thoát != 0 nếu có LỖI.
+    ///   workbench [cổng]   — máy chủ API config, CHƯA có giao diện (mặc định 127.0.0.1:5177).
+    ///                        Bàn công cụ THẬT nằm trong Unity: menu "CTXD/Bàn Công Cụ".
     /// </summary>
     public static class Program
     {
@@ -29,8 +32,66 @@ namespace Ctxd.Server
                 case "genformations": return GenFormations();
                 case "gendocs":      return GenDocs();
                 case "validate":     return Validate();
+                case "workbench":    return Workbench(args);
                 default:             new TcpServer().Run(); return 0;
             }
+        }
+
+        /// <summary>
+        /// Bật máy chủ API config. Chạy tới khi bấm Ctrl+C.
+        ///
+        /// <para><b>ĐÂY KHÔNG PHẢI bàn công cụ để dùng.</b> Bàn công cụ thật là cửa sổ trong Unity —
+        /// menu <c>CTXD/Bàn Công Cụ</c>. Đường web mới làm xong phần máy chủ (bảng mô tả, đọc/ghi,
+        /// soát lỗi, kho art) rồi dừng lại khi chủ dự án chốt làm trong Unity; trang <c>index.html</c>
+        /// hiện tại chỉ là trang tạm chứng minh cả hai đường đều thông.</para>
+        ///
+        /// <para>Giữ lại vì các điểm cuối này là cách duy nhất chạm tới bảng mô tả và bộ soát lỗi mà
+        /// KHÔNG cần mở Unity — hữu ích cho việc dựng máy hoặc nối công cụ khác về sau. Có 43 test giữ.</para>
+        ///
+        /// <para>Cổng mặc định <see cref="WorkbenchHost.CongMacDinh"/> (5177), đổi được bằng
+        /// <c>-- workbench 5180</c> — cần thiết khi máy đã có thứ khác chiếm cổng đó.</para>
+        /// </summary>
+        private static int Workbench(string[] args)
+        {
+            int port = WorkbenchHost.CongMacDinh;
+            if (args.Length > 1)
+            {
+                if (!int.TryParse(args[1], out port) || port < 1 || port > 65535)
+                {
+                    // Nói ra chứ không lặng lẽ dùng mặc định: người gõ "workbench 51800" mà máy chủ
+                    // im lặng mở 5177 thì họ sẽ ngồi chờ ở cổng không có ai.
+                    Console.WriteLine($"[bàn công cụ] '{args[1]}' không phải số cổng hợp lệ (1–65535).");
+                    return 1;
+                }
+            }
+
+            // Nói TRƯỚC khi mở cổng: người gõ lệnh này đang mong một bàn công cụ, và im lặng để họ
+            // mở trình duyệt rồi tự đoán vì sao trống trơn là đúng cái bệnh cả bộ công cụ chữa.
+            Console.WriteLine("[bàn công cụ] LƯU Ý: đây mới là máy chủ API, CHƯA có giao diện.");
+            Console.WriteLine("[bàn công cụ] Bàn công cụ để dùng nằm trong Unity: menu \"CTXD/Bàn Công Cụ\".");
+
+            WorkbenchHost.Start(port, ResolveWebRoot(), ScenarioLoader.ResolveDataDir());
+            return 0;
+        }
+
+        /// <summary>Tìm thư mục trang web (<c>www</c>). Cạnh exe TRƯỚC — đó là bản csproj vừa chép ra,
+        /// khớp đúng với bản mã nguồn vừa biên dịch; không thấy thì lần ngược lên tìm gốc repo, cùng
+        /// khuôn mẫu với <see cref="ResolveDocsDir"/> (số cấp phải lùi đổi theo cấu hình build, nên
+        /// nhận ra gốc repo bằng DẤU HIỆU chứ không đếm cấp).</summary>
+        private static string ResolveWebRoot()
+        {
+            string canhExe = Path.Combine(AppContext.BaseDirectory, "Workbench", "www");
+            if (Directory.Exists(canhExe)) return canhExe;
+
+            var d = new DirectoryInfo(AppContext.BaseDirectory);
+            for (int i = 0; i < 8 && d != null; i++, d = d.Parent)
+            {
+                string ungVien = Path.Combine(d.FullName, "Server", "Workbench", "www");
+                if (Directory.Exists(ungVien)) return ungVien;
+            }
+            // Không thấy: trả về chỗ đáng lẽ phải có — WorkbenchHost sẽ in rõ "KHÔNG TỒN TẠI"
+            // ngay lúc khởi động, hơn là để người dùng gặp trang 404 trắng rồi tự đoán.
+            return canhExe;
         }
 
         /// <summary>Số file JSON hỏng cú pháp gặp trong lượt <see cref="Validate"/>. Đếm riêng khỏi

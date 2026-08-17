@@ -17,4 +17,10 @@
     <!-- Bảng mô tả config (ConfigSchema/ConfigDocGen/…) — Program.cs gọi ConfigDocGen ở mode "gendocs". -->
     <Compile Include="..\Assets\Ctxd\Config\**\*.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Trang web của bàn công cụ (mode "workbench") phải nằm cạnh exe thì mới phục vụ được.
+         Dùng Update chứ không Include: SDK đã tự gom mọi file trong thư mục dự án vào nhóm None,
+         Include lần nữa là lỗi NETSDK1022 "Duplicate 'None' items". -->
+    <None Update="Workbench\www\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
