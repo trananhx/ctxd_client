@@ -55,8 +55,10 @@ namespace Ctxd.EditorTools
         const string TitleText = "Bàn Công Cụ";
 
         /// <summary>Kho ngoại hình thật, để bộ soát lỗi bắt được VisualId trỏ vào hình không tồn tại.
-        /// Đường dẫn ghi trong bảng mô tả của trường VisualId — art dời chỗ thì sửa cả hai nơi.</summary>
-        const string VisualDir = "Ctxd/Sample/Visuals";
+        /// Đường dẫn ghi trong bảng mô tả của trường VisualId — art dời chỗ thì sửa cả hai nơi.
+        /// <para>Tab FX cũng cần nó để chỉ đúng file <c>unit_&lt;mã&gt;.asset</c> ra trong cửa sổ
+        /// Project, nên khai một chỗ ở đây thay vì gõ lại đường dẫn ấy trong tab.</para></summary>
+        internal const string ThuMucNgoaiHinh = "Ctxd/Sample/Visuals";
 
         IWorkbenchTab[] _tabs;
         int _tab;
@@ -137,15 +139,14 @@ namespace Ctxd.EditorTools
             Soat();
         }
 
-        /// <summary>Bốn tab của bản thiết kế. Hai tab sau chưa có nội dung — chỗ trống có tên còn hơn
-        /// một cửa sổ trống không cho biết sẽ có gì.</summary>
+        /// <summary>Bốn tab của bản thiết kế.</summary>
         static IWorkbenchTab[] TaoCacTab()
             => new IWorkbenchTab[]
             {
                 new TabFormation(),
                 new TabGeneral(),
-                new TabChuaLam("Màn chơi & Địa hình", "thẻ màn stages.json và các file kịch bản trận"),
-                new TabChuaLam("FX & Ngoại hình", "tra mã hình lính và hiệu ứng"),
+                new TabStage(),
+                new TabFx(),
             };
 
         void OnGUI()
@@ -368,7 +369,7 @@ namespace Ctxd.EditorTools
         /// bộ soát lỗi coi là hợp lệ đúng bằng cái ô nhập cho chọn.</para></summary>
         internal static HashSet<string> KhoNgoaiHinh()
         {
-            string dir = Path.Combine(Application.dataPath, VisualDir);
+            string dir = Path.Combine(Application.dataPath, ThuMucNgoaiHinh);
             if (!Directory.Exists(dir)) return null;
             var ids = new HashSet<string>();
             foreach (string f in Directory.GetFiles(dir, "unit_*.asset"))
@@ -408,56 +409,5 @@ namespace Ctxd.EditorTools
                 return _loi;
             }
         }
-    }
-
-    /// <summary>
-    /// Tab chưa có nội dung. Nó tồn tại để khung cửa sổ chạy được ĐẦY ĐỦ ngay từ bây giờ — bấm
-    /// chuyển tab, bấm Soát lỗi, bấm vào một dòng lỗi và thấy nó nhảy đúng ngăn — trước khi bất kỳ
-    /// tab thật nào ra đời. Tab thật thay thế bằng cách hiện thực <see cref="IWorkbenchTab"/>.
-    /// </summary>
-    sealed class TabChuaLam : IWorkbenchTab
-    {
-        readonly string _title, _seLam;
-        ConfigIssue _dangCho;
-
-        public TabChuaLam(string title, string seLam)
-        {
-            _title = title;
-            _seLam = seLam;
-        }
-
-        public string Title => _title;
-
-        /// <summary>Chưa sửa được gì thì không bao giờ bẩn — và cũng không bao giờ được báo "đã lưu"
-        /// cho một thứ chưa hề ghi ra đĩa.</summary>
-        public bool Dirty => false;
-
-        public void Draw(CtxdWorkbench w)
-        {
-            EditorGUILayout.Space(8f);
-            EditorGUILayout.LabelField(_title, EditorStyles.boldLabel);
-            EditorGUILayout.LabelField("Tab này chưa làm — sẽ là: " + _seLam + ".", EditorStyles.wordWrappedLabel);
-
-            if (_dangCho != null)
-            {
-                EditorGUILayout.Space(8f);
-                EditorGUILayout.HelpBox(
-                    $"Khay soát lỗi vừa chỉ tới đây:\n{_dangCho.File} : {_dangCho.Path}\n{_dangCho.Message}",
-                    MessageType.Info);
-            }
-        }
-
-        public bool Save(out string error)
-        {
-            error = "tab này chưa sửa được gì nên cũng chưa có gì để lưu.";
-            return false;
-        }
-
-        public void Reveal(ConfigIssue issue) => _dangCho = issue;
-
-        /// <summary>Chưa sửa được gì thì cũng chẳng có gì để giữ qua lần biên dịch lại.</summary>
-        public string LuuPhien() => null;
-
-        public void KhoiPhucPhien(string phien) { }
     }
 }

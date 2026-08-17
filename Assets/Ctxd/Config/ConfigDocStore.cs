@@ -51,6 +51,11 @@ namespace Ctxd.Config
         /// và tên file chính là Id màn.</summary>
         static readonly string[] FileGoc = { "roster.json", FormationLoader.FileName, "stages.json" };
 
+        /// <summary>Bản chỉ-đọc của <see cref="FileGoc"/> cho nơi khác dùng (luật đặt Id màn chơi phải
+        /// biết ba cái tên này để từ chối Id "roster"). Trả bản SAO — mảng tĩnh trao thẳng ra ngoài là
+        /// mời người ta ghi đè phần tử.</summary>
+        public static string[] TenBaFileGoc() => (string[])FileGoc.Clone();
+
         /// <summary>UTF-8 KHÔNG BOM: file cấu hình được người dùng đọc/sửa bằng tay và được git so
         /// từng dòng; ba byte BOM lạ ở đầu làm bẩn diff mà chẳng ai hiểu vì sao.</summary>
         static readonly UTF8Encoding Utf8KhongBOM = new UTF8Encoding(false);
@@ -99,6 +104,19 @@ namespace Ctxd.Config
             }
             catch { return ""; }
         }
+
+        /// <summary>
+        /// Kể từ lúc nơi gọi chụp <paramref name="dauLucNap"/>, file có bị SỬA TỪ BÊN NGOÀI không.
+        /// <para>Một dòng so chuỗi, nhưng đặt ở đây có lý do: nó là câu hỏi phải hỏi ngay TRƯỚC MỖI
+        /// LẦN GHI, không riêng lúc khôi phục phiên. Bàn công cụ có tới hai tab mở được cùng một file
+        /// (tab Tướng và tab FX cùng sửa <c>roster.json</c>; tab Tướng và tab Màn chơi cùng sửa
+        /// <c>stage_*.json</c>), nên "ai đó vừa sửa file" còn có nghĩa là CHÍNH CỬA SỔ NÀY ở tab bên
+        /// cạnh — và ghi đè lúc đó là xoá việc vừa làm xong ở tab kia.</para>
+        /// <para><paramref name="dauLucNap"/> rỗng nghĩa là "lúc nạp chưa có file" — file nay đã có
+        /// thì vẫn tính là đổi, vì lần ghi tới sẽ đè lên một file ta chưa hề đọc.</para>
+        /// </summary>
+        public static bool FileDaDoiTuLucNap(string dataDir, string file, string dauLucNap)
+            => !string.Equals(DauFile(dataDir, file), dauLucNap ?? "", StringComparison.Ordinal);
 
         // ── Ghi ──────────────────────────────────────────────────────────────────
 
@@ -471,7 +489,11 @@ namespace Ctxd.Config
             }
         }
 
-        static bool LaFileGoc(string ten)
+        /// <summary>Tên này có phải MỘT TRONG BA file gốc không (roster / formations / stages).
+        /// <para>Công khai vì luật đặt Id màn chơi cần đúng câu trả lời ấy: Id màn TRỞ THÀNH tên file,
+        /// nên Id "roster" nghĩa là kịch bản của màn đó ghi đè lên sổ tướng dùng chung. Hỏi ở đây chứ
+        /// không chép ba cái tên sang chỗ khác.</para></summary>
+        public static bool LaFileGoc(string ten)
         {
             foreach (var g in FileGoc)
                 if (string.Equals(ten, g, StringComparison.OrdinalIgnoreCase)) return true;
@@ -486,7 +508,10 @@ namespace Ctxd.Config
         /// <c>Path.GetInvalidFileNameChars()</c>: trên Linux hàm đó chỉ trả về <c>\0</c> và <c>/</c>,
         /// nên <c>C:\Windows\x.json</c> lọt thẳng — mà bộ test này chạy được cả trên Linux.</para>
         /// </summary>
-        static bool TenHopLe(string file, out string error)
+        /// <para>Công khai vì Id màn chơi TRỞ THÀNH tên file: luật đặt Id phải chạy đúng bảng chặn này
+        /// TRƯỚC khi người dùng gõ xong, chứ không phải để tới lúc bấm Lưu mới từ chối — lúc đó họ đã
+        /// điền xong cả một kịch bản dưới một cái Id không ghi ra đĩa được.</para>
+        public static bool TenHopLe(string file, out string error)
         {
             if (string.IsNullOrWhiteSpace(file))
             {

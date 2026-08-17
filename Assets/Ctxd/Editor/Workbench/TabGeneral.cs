@@ -558,35 +558,15 @@ namespace Ctxd.EditorTools
             if (_mh != null && _mh.Tuong.Count > 0) _mh.Selected = 0;
         }
 
-        /// <summary>Những file CÓ chứa tướng, dò bằng chính bảng mô tả (file nào có một trong các
-        /// mảng tướng thì vào danh sách) chứ không đoán theo tên file — đặt tên file kiểu gì là
-        /// quyền của chủ dự án.</summary>
+        /// <summary>Những file CÓ chứa tướng. Phần dò nằm ở <see cref="RosterEditModel.FileCoTuong"/>
+        /// (thuần C#, có test) và tab FX hỏi đúng hàm ấy — hai bản dò lệch nhau thì một tab sửa được
+        /// cái tab kia không thấy.</summary>
         void DoDanhSachFile()
         {
             _cacFile.Clear();
 
             List<string> hong;
-            var cacFile = ConfigDocStore.DocMoiFileJson(_dir, out hong);
-            foreach (var cap in cacFile)
-            {
-                if (cap.Value == null) continue;
-                foreach (string mang in RosterEditModel.TenCacMang(cap.Key))
-                    if (cap.Value[mang] is Newtonsoft.Json.Linq.JArray)
-                    {
-                        _cacFile.Add(cap.Key);
-                        break;
-                    }
-            }
-
-            // roster.json lên đầu (nó là sổ dùng chung), còn lại xếp theo bảng chữ cái để danh sách
-            // không nhảy lung tung giữa hai lần mở cửa sổ.
-            _cacFile.Sort((a, b) =>
-            {
-                bool ra = string.Equals(a, RosterEditModel.FileRoster, StringComparison.OrdinalIgnoreCase);
-                bool rb = string.Equals(b, RosterEditModel.FileRoster, StringComparison.OrdinalIgnoreCase);
-                if (ra != rb) return ra ? -1 : 1;
-                return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
-            });
+            _cacFile.AddRange(RosterEditModel.FileCoTuong(ConfigDocStore.DocMoiFileJson(_dir, out hong)));
         }
     }
 }

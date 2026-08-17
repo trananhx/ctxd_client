@@ -279,6 +279,104 @@ namespace Ctxd.Tests
             Assert.DoesNotMatch(cam, "int n = _mh.Tuong.Count;");
         }
 
+        // ---------- 6. tab KHÔNG được chép lại bảng mô tả ----------
+
+        /// <summary>
+        /// Không một GIÁ TRỊ HỢP LỆ nào của bảng mô tả được gõ thẳng vào mã giao diện. Thấy
+        /// <c>"Plain"</c> hay <c>"KyBinh"</c> trong một tab nghĩa là đang dựng nguồn sự thật THỨ HAI:
+        /// thêm địa hình thứ bảy vào bảng thì ô nhập biết ngay, còn cái danh sách chép tay kia thì
+        /// không — và bản lệch bao giờ cũng là bản người dùng tin nhầm.
+        /// <para>Chốt canh này chỉ soi được thứ gõ THẲNG dưới dạng chuỗi, nhưng đó đúng là cách người
+        /// ta chép: gõ nhanh một cái <c>Popup</c> với mảng tên tự khai cho xong.</para>
+        /// </summary>
+        [Fact]
+        public void Tab_Editor_KHONG_Duoc_Go_Thang_Gia_Tri_Hop_Le_Cua_Bang_Mo_Ta()
+        {
+            var giaTri = ConfigSchema.All
+                .SelectMany(s => s.Fields)
+                .Where(f => f.Allowed != null)
+                .SelectMany(f => f.Allowed)
+                .Where(v => !string.IsNullOrEmpty(v))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            Assert.NotEmpty(giaTri);
+
+            foreach (string f in FileTab())
+            {
+                var dong = File.ReadAllLines(f);
+                for (int i = 0; i < dong.Length; i++)
+                {
+                    string s = BoChuThich(dong[i]);
+                    foreach (string v in giaTri)
+                        Assert.False(s.Contains("\"" + v + "\"", StringComparison.Ordinal),
+                            $"{Path.GetFileName(f)}:{i + 1} gõ thẳng giá trị \"{v}\" của bảng mô tả: "
+                            + dong[i].Trim()
+                            + "\nDanh sách chọn phải lấy từ FieldSpec.Allowed (qua ArtCatalog.UngVien).");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Cùng loại canh, cho tab FX và tab Màn chơi: ba ô mã hình (<c>VisualId</c>,
+        /// <c>LowHpVisualId</c>, <c>LastRowMiddleVisualId</c>) phải hỏi bảng mô tả qua
+        /// <see cref="FxEditModel"/>. Gõ thẳng tên chúng vào tab thì khai thêm một ô mã hình thứ tư là
+        /// tab lặng lẽ bỏ sót nó — vừa không tra được "mã này dùng ở đâu", vừa không gán được.
+        /// <para><b>Chỉ soi hai tab ĐI TÌM CẢ NHÓM ô mã hình.</b> Tab Đội hình được miễn có lý do:
+        /// nó không liệt kê nhóm nào cả, nó vẽ một form viết tay trên <c>FormationCellDto</c> và tên
+        /// trường ở đó là KHOÁ ĐỂ TRA nhãn/chú giải trong bảng mô tả (<c>OChu(spec, "VisualId",
+        /// c.VisualId)</c>) — trường biến mất khỏi bảng thì nó mất nhãn chứ không âm thầm sai.</para>
+        /// </summary>
+        [Fact]
+        public void Tab_Editor_KHONG_Duoc_Go_Thang_Ten_O_Ma_Hinh()
+        {
+            var ten = FxEditModel.TenTruongMaHinh();
+            Assert.NotEmpty(ten);
+
+            foreach (string f in FileTab("TabFx.cs", "TabStage.cs"))
+            {
+                var dong = File.ReadAllLines(f);
+                for (int i = 0; i < dong.Length; i++)
+                {
+                    string s = BoChuThich(dong[i]);
+                    foreach (string v in ten)
+                        Assert.False(s.Contains("\"" + v + "\"", StringComparison.Ordinal),
+                            $"{Path.GetFileName(f)}:{i + 1} gõ thẳng tên ô mã hình \"{v}\": "
+                            + dong[i].Trim()
+                            + "\nDùng FxEditModel.TruongMaHinhCua / TenTruongMaHinh.");
+                }
+            }
+        }
+
+        /// <summary>Bốn tab thật đều phải có mặt — xoá nhầm một file tab thì mấy chốt canh quét thư
+        /// mục ở trên vẫn xanh, vì chúng chỉ soi những file CÒN LẠI.</summary>
+        [Fact]
+        public void Du_Bon_Tab_Va_Bo_Ve_O_Nhap()
+        {
+            var ten = FileTab().Select(Path.GetFileName).ToArray();
+            foreach (var can in new[] { "TabFormation.cs", "TabGeneral.cs", "TabStage.cs", "TabFx.cs",
+                                        "FieldDrawer.cs", "CtxdWorkbench.cs" })
+                Assert.Contains(can, ten);
+        }
+
+        /// <summary>Mã nguồn các tab. Không đưa tên nào vào thì lấy CẢ thư mục — mặc định đúng, để
+        /// một tab mới ra đời là tự khắc nằm trong tầm các chốt canh.</summary>
+        static string[] FileTab(params string[] chiNhungFile)
+        {
+            string thuMuc = Path.Combine(GocRepo(), "Assets", "Ctxd", "Editor", "Workbench");
+            Assert.True(Directory.Exists(thuMuc), "không thấy thư mục tab Editor: " + thuMuc);
+            var files = Directory.GetFiles(thuMuc, "*.cs");
+            Assert.NotEmpty(files);
+
+            if (chiNhungFile == null || chiNhungFile.Length == 0) return files;
+
+            var ra = files.Where(f => chiNhungFile.Contains(Path.GetFileName(f), StringComparer.Ordinal))
+                          .ToArray();
+            // Đổi tên file mà quên sửa ở đây thì chốt canh lặng lẽ không soi gì nữa — đúng loại im
+            // lặng cả bộ công cụ này sinh ra để chống.
+            Assert.Equal(chiNhungFile.Length, ra.Length);
+            return ra;
+        }
+
         /// <summary>Bỏ phần chú thích cuối dòng để một ví dụ viết trong doc-comment không bị kêu oan.</summary>
         static string BoChuThich(string dong)
         {

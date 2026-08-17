@@ -589,5 +589,61 @@ namespace Ctxd.Tests
                 Assert.Equal(goc, File.ReadAllText(t.File(FormationLoader.FileName)));
             }
         }
+
+        // ---------- "file có bị sửa từ bên ngoài không" ----------
+
+        /// <summary>Câu hỏi phải hỏi ngay TRƯỚC MỖI LẦN GHI, không riêng lúc khôi phục phiên: bàn công
+        /// cụ có tới hai tab mở được cùng một file, nên "ai đó vừa sửa file" còn có nghĩa là CHÍNH cửa
+        /// sổ này ở tab bên cạnh.</summary>
+        [Fact]
+        public void Bao_Dung_Khi_File_Bi_Sua_Tu_Ben_Ngoai()
+        {
+            using (var t = new TempDir())
+            {
+                string loi;
+                Assert.True(ConfigDocStore.Write(t.Path, "x.json", "{ \"a\": 1 }", out loi), loi);
+                string dau = ConfigDocStore.DauFile(t.Path, "x.json");
+
+                Assert.False(ConfigDocStore.FileDaDoiTuLucNap(t.Path, "x.json", dau));
+
+                // Ai đó ghi đè (độ dài đổi → dấu đổi, không phụ thuộc độ mịn của đồng hồ hệ tệp).
+                File.WriteAllText(t.File("x.json"), "{ \"a\": 1, \"b\": 22222 }");
+                Assert.True(ConfigDocStore.FileDaDoiTuLucNap(t.Path, "x.json", dau));
+            }
+        }
+
+        /// <summary>Lúc nạp CHƯA CÓ file (dấu = "") mà nay đã có: vẫn là "đã đổi", vì lần ghi tới sẽ
+        /// đè lên một file ta chưa hề đọc.</summary>
+        [Fact]
+        public void File_Moi_Xuat_Hien_Cung_Tinh_La_Da_Doi()
+        {
+            using (var t = new TempDir())
+            {
+                Assert.Equal("", ConfigDocStore.DauFile(t.Path, "chua_co.json"));
+                Assert.False(ConfigDocStore.FileDaDoiTuLucNap(t.Path, "chua_co.json", ""));
+
+                string loi;
+                ConfigDocStore.Write(t.Path, "chua_co.json", "{}", out loi);
+                Assert.True(ConfigDocStore.FileDaDoiTuLucNap(t.Path, "chua_co.json", ""));
+            }
+        }
+
+        // ---------- ba file gốc ----------
+
+        /// <summary>Id màn chơi TRỞ THÀNH tên file, nên luật đặt Id phải biết ba cái tên này — hỏi ở
+        /// đây chứ không chép chúng sang chỗ khác.</summary>
+        [Fact]
+        public void Ba_File_Goc_Nhan_Dien_Duoc_Va_Khong_Sua_Duoc_Tu_Ngoai()
+        {
+            Assert.True(ConfigDocStore.LaFileGoc("roster.json"));
+            Assert.True(ConfigDocStore.LaFileGoc("STAGES.JSON"));        // không phân biệt hoa thường
+            Assert.True(ConfigDocStore.LaFileGoc(FormationLoader.FileName));
+            Assert.False(ConfigDocStore.LaFileGoc("stage_quando.json"));
+
+            var a = ConfigDocStore.TenBaFileGoc();
+            Assert.Equal(3, a.Length);
+            a[0] = "phá";                                               // trả BẢN SAO, không phải mảng sống
+            Assert.True(ConfigDocStore.LaFileGoc("roster.json"));
+        }
     }
 }

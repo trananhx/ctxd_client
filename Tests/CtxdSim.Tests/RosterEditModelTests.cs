@@ -339,5 +339,54 @@ namespace Ctxd.Tests
                 Assert.Equal("tuongmoi", lai.Tuong[8].Id);
             }
         }
+
+        // ---------- file nào CÓ tướng ----------
+
+        /// <summary>Dò bằng BẢNG MÔ TẢ chứ không đoán theo tên file — đặt tên file kiểu gì là quyền
+        /// của chủ dự án. Hai tab hỏi cùng hàm này (tab Tướng chọn file nguồn, tab FX chọn chỗ gán mã
+        /// hình); hai bản dò lệch nhau thì một tab sửa được cái tab kia không thấy.</summary>
+        [Fact]
+        public void File_Co_Tuong_Do_Theo_Bang_Mo_Ta_Va_Xep_Roster_Len_Dau()
+        {
+            var kho = new System.Collections.Generic.Dictionary<string, JObject>
+            {
+                { "zz_stage.json", JObject.Parse("{ \"Offense\": [], \"Defense\": [] }") },
+                { "formations.json", JObject.Parse("{ \"Formations\": [] }") },   // không có tướng
+                { "aa_stage.json", JObject.Parse("{ \"DefenseReserve\": [] }") },
+                { "roster.json", JObject.Parse("{ \"Generals\": [] }") },
+                { "stages.json", JObject.Parse("{ \"Stages\": [] }") },           // không có tướng
+            };
+
+            Assert.Equal(new[] { "roster.json", "aa_stage.json", "zz_stage.json" },
+                         RosterEditModel.FileCoTuong(kho).ToArray());
+            Assert.Empty(RosterEditModel.FileCoTuong(null));
+        }
+
+        /// <summary>Tra khoá KHÔNG phân biệt hoa thường, đúng cách Newtonsoft nạp vào DTO: file gõ
+        /// "offense" thường vẫn chạy được trong game, nên tool cũng phải thấy nó.</summary>
+        [Fact]
+        public void File_Co_Tuong_Khong_Phan_Biet_Hoa_Thuong()
+        {
+            var kho = new System.Collections.Generic.Dictionary<string, JObject>
+            {
+                { "x_stage.json", JObject.Parse("{ \"offense\": [] }") },
+            };
+            Assert.Equal(new[] { "x_stage.json" }, RosterEditModel.FileCoTuong(kho).ToArray());
+        }
+
+        /// <summary>Danh sách file thật trong Server/data phải khớp thứ tự và nội dung mong đợi —
+        /// chốt canh cho lúc ai đó thêm/bớt một file kịch bản.</summary>
+        [Fact]
+        public void File_Co_Tuong_Tren_Du_Lieu_That()
+        {
+            System.Collections.Generic.List<string> hong;
+            var ds = RosterEditModel.FileCoTuong(
+                ConfigDocStore.DocMoiFileJson(ScenarioLoader.ResolveDataDir(), out hong));
+
+            Assert.Equal("roster.json", ds[0]);
+            Assert.Contains("stage_quando.json", ds);
+            Assert.DoesNotContain("stages.json", ds);
+            Assert.DoesNotContain(FormationLoader.FileName, ds);
+        }
     }
 }

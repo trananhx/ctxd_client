@@ -146,6 +146,41 @@ namespace Ctxd.Config
             }
         }
 
+        /// <summary>
+        /// Những file trong thư mục dữ liệu CÓ chứa tướng, đã sắp thứ tự (<c>roster.json</c> lên đầu vì
+        /// nó là sổ dùng chung, còn lại theo bảng chữ cái để danh sách không nhảy giữa hai lần mở).
+        /// <para>Dò bằng chính BẢNG MÔ TẢ — file nào có một trong các mảng tướng thì vào danh sách —
+        /// chứ không đoán theo tên file: đặt tên file kiểu gì là quyền của chủ dự án.</para>
+        /// <para>Ở đây (thuần C#, có test) chứ không trong tab: hai tab cần đúng danh sách này (tab
+        /// Tướng để chọn file nguồn, tab FX để chọn chỗ gán mã hình), mà hai bản dò lệch nhau thì một
+        /// tab sửa được cái tab kia không thấy.</para>
+        /// </summary>
+        public static List<string> FileCoTuong(Dictionary<string, JObject> cacFile)
+        {
+            var ra = new List<string>();
+            if (cacFile == null) return ra;
+
+            foreach (var cap in cacFile)
+            {
+                if (cap.Value == null) continue;
+                foreach (string mang in TenCacMang(cap.Key))
+                    if (ArtCatalog.TimKhoa(cap.Value, mang) is JArray)
+                    {
+                        ra.Add(cap.Key);
+                        break;
+                    }
+            }
+
+            ra.Sort((a, b) =>
+            {
+                bool ra_ = string.Equals(a, FileRoster, StringComparison.OrdinalIgnoreCase);
+                bool rb = string.Equals(b, FileRoster, StringComparison.OrdinalIgnoreCase);
+                if (ra_ != rb) return ra_ ? -1 : 1;
+                return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+            });
+            return ra;
+        }
+
         /// <summary>Dựng lại danh sách phẳng từ cây. Gọi sau MỌI lần đổi cấu trúc — chỉ số cũ trỏ
         /// vào chỗ khác sau một lần thêm/xoá, mà "chỉ số cũ vẫn nằm trong khoảng hợp lệ" đúng là
         /// kiểu lỗi đã ghi đè mất một đội hình ở vòng trước.</summary>
