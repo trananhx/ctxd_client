@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
 using Xunit;
 using Ctxd.Config;
 
@@ -34,30 +35,39 @@ namespace Ctxd.Tests
         }
 
         // ── Bộ soát lỗi ──────────────────────────────────────────────────────────
+        //
+        //  Dữ liệu thử dựng bằng JSON THÔ, đúng hình dạng file thật trong Server/data —
+        //  vì bộ soát lỗi cũng đọc JSON thô. Dựng bằng DTO thì khoá gõ sai đã bốc hơi
+        //  từ lúc nạp, và test sẽ không bao giờ chạm tới được loại lỗi đó.
 
         static ValidationInput Input()
         {
-            var lib = new Ctxd.Server.FormationLibraryDto();
-            var f = new Ctxd.Server.FormationDto { Id = "muiten", Name = "Mũi Tên" };
-            f.Cells.Add(new Ctxd.Server.FormationCellDto { X = 0f, Y = 0f, Row = 0 });
-            lib.Formations.Add(f);
-
             return new ValidationInput
             {
-                Formations = lib,
-                Roster = new List<Ctxd.Server.GeneralDto>(),
-                Stages = new List<Ctxd.Battle.Sim.Net.StageInfo>(),
-                Scenarios = new Dictionary<string, Ctxd.Server.ScenarioDto>(),
+                Formations = JObject.Parse(@"{ 'Formations': [
+                    { 'Id': 'muiten', 'Name': 'Mũi Tên', 'Cells': [ { 'X': 0, 'Y': 0, 'Row': 0 } ] } ] }"),
+                Roster = JObject.Parse(@"{ 'Generals': [] }"),
+                Stages = JObject.Parse(@"{ 'Stages': [] }"),
+                Scenarios = new Dictionary<string, JObject>(),
                 KnownVisualIds = new HashSet<string> { "10", "43", "102" },
                 KnownStageFiles = new HashSet<string> { "stage_khanhvang" },
             };
         }
 
+        static void ThemTuong(ValidationInput input, string json)
+            => ((JArray)input.Roster["Generals"]).Add(JObject.Parse(json));
+
+        static void ThemDoiHinh(ValidationInput input, string json)
+            => ((JArray)input.Formations["Formations"]).Add(JObject.Parse(json));
+
+        static void ThemMan(ValidationInput input, string json)
+            => ((JArray)input.Stages["Stages"]).Add(JObject.Parse(json));
+
         [Fact]
         public void Bat_Duoc_Binh_Chung_Go_Sai_Va_Goi_Y_Dung()
         {
             var input = Input();
-            input.Roster.Add(new Ctxd.Server.GeneralDto { Id = "x", Troop = "BoBinh", TroopCapacity = 9000 });
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'BoBinh', 'TroopCapacity': 9000 }");
 
             var issues = ConfigValidator.Validate(input);
 
@@ -70,7 +80,7 @@ namespace Ctxd.Tests
         public void Bat_Duoc_Tham_Chieu_Doi_Hinh_Hong()
         {
             var input = Input();
-            input.Roster.Add(new Ctxd.Server.GeneralDto { Id = "x", Troop = "KyBinh", TroopCapacity = 9000, FormationId = "khongcothat" });
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000, 'FormationId': 'khongcothat' }");
 
             var issues = ConfigValidator.Validate(input);
 
@@ -81,7 +91,7 @@ namespace Ctxd.Tests
         public void Bat_Duoc_Ngoai_Hinh_Khong_Co_Trong_Kho()
         {
             var input = Input();
-            input.Roster.Add(new Ctxd.Server.GeneralDto { Id = "x", Troop = "KyBinh", TroopCapacity = 9000, VisualId = "999" });
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000, 'VisualId': '999' }");
 
             var issues = ConfigValidator.Validate(input);
 
@@ -92,11 +102,8 @@ namespace Ctxd.Tests
         public void Canh_Bao_Khi_Khai_Ca_FormationId_Lan_Deputy()
         {
             var input = Input();
-            input.Roster.Add(new Ctxd.Server.GeneralDto
-            {
-                Id = "x", Troop = "KyBinh", TroopCapacity = 9000, FormationId = "muiten",
-                Deputy = new Ctxd.Server.GeneralDto { Id = "pho", Troop = "ThuongBinh", TroopCapacity = 4000 },
-            });
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000, 'FormationId': 'muiten',
+                                 'Deputy': { 'Id': 'pho', 'Troop': 'ThuongBinh', 'TroopCapacity': 4000 } }");
 
             var issues = ConfigValidator.Validate(input);
 
@@ -107,8 +114,8 @@ namespace Ctxd.Tests
         public void Canh_Bao_Khi_Khai_Ca_FormationId_Lan_RowShape()
         {
             var input = Input();
-            input.Roster.Add(new Ctxd.Server.GeneralDto
-            { Id = "x", Troop = "KyBinh", TroopCapacity = 9000, FormationId = "muiten", RowShape = "CanhCung" });
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000,
+                                 'FormationId': 'muiten', 'RowShape': 'CanhCung' }");
 
             var issues = ConfigValidator.Validate(input);
 
@@ -119,7 +126,7 @@ namespace Ctxd.Tests
         public void Bat_Duoc_Doi_Hinh_Khong_Co_O_Nao()
         {
             var input = Input();
-            input.Formations.Formations.Add(new Ctxd.Server.FormationDto { Id = "rong", Name = "Rỗng" });
+            ThemDoiHinh(input, @"{ 'Id': 'rong', 'Name': 'Rỗng' }");
 
             var issues = ConfigValidator.Validate(input);
 
@@ -130,9 +137,7 @@ namespace Ctxd.Tests
         public void Bat_Duoc_Id_Doi_Hinh_Trung_Nhau()
         {
             var input = Input();
-            var dup = new Ctxd.Server.FormationDto { Id = "muiten", Name = "Trùng" };
-            dup.Cells.Add(new Ctxd.Server.FormationCellDto());
-            input.Formations.Formations.Add(dup);
+            ThemDoiHinh(input, @"{ 'Id': 'muiten', 'Name': 'Trùng', 'Cells': [ { } ] }");
 
             var issues = ConfigValidator.Validate(input);
 
@@ -143,7 +148,7 @@ namespace Ctxd.Tests
         public void Bat_Duoc_Man_Choi_Thieu_File()
         {
             var input = Input();
-            input.Stages.Add(new Ctxd.Battle.Sim.Net.StageInfo { Id = "stage_khongcothat", Name = "Màn ma" });
+            ThemMan(input, @"{ 'Id': 'stage_khongcothat', 'Name': 'Màn ma' }");
 
             var issues = ConfigValidator.Validate(input);
 
@@ -154,16 +159,64 @@ namespace Ctxd.Tests
         public void Du_Lieu_Sach_Thi_KHONG_Bao_Gi_Ca()
         {
             var input = Input();
-            input.Roster.Add(new Ctxd.Server.GeneralDto
-            { Id = "ok", Troop = "KyBinh", TroopCapacity = 9000, FormationId = "muiten", VisualId = "43" });
-            input.Stages.Add(new Ctxd.Battle.Sim.Net.StageInfo { Id = "stage_khanhvang", Name = "Khăn Vàng" });
+            ThemTuong(input, @"{ 'Id': 'ok', 'Troop': 'KyBinh', 'TroopCapacity': 9000,
+                                 'FormationId': 'muiten', 'VisualId': '43' }");
+            ThemMan(input, @"{ 'Id': 'stage_khanhvang', 'Name': 'Khăn Vàng' }");
 
             var issues = ConfigValidator.Validate(input);
 
             Assert.Empty(issues);
         }
 
-        // ── Soát chéo thẻ màn ↔ kịch bản (ngoài brief — Terrain/DefenseNation/EnemyCount gõ TAY) ──
+        // ── Khoá gõ sai: loại lỗi VÔ HÌNH mà bản đọc-qua-DTO không thể thấy ──────
+        //
+        //  Wire.cs không đặt MissingMemberHandling, nên Newtonsoft vứt thẳng khoá lạ.
+        //  Lúc DTO đã dựng xong thì khoá thừa đã bốc hơi — không còn gì để soát.
+
+        [Fact]
+        public void Bat_Duoc_Khoa_Go_Sai_Va_Goi_Y_Dung()
+        {
+            var input = Input();
+            ThemTuong(input, @"{ 'Id': 'x', 'Trooop': 'KyBinh', 'TroopCapacity': 9000 }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            var hit = issues.Find(i => i.Level == IssueLevel.Error && i.Path.Contains("Trooop"));
+            Assert.NotNull(hit);
+            Assert.Contains("Troop", hit.Suggestion);
+        }
+
+        [Fact]
+        public void Bat_Duoc_Khoa_Go_Sai_Nam_SAU_TRONG_Chien_Phap()
+        {
+            // Chứng minh việc duyệt theo bảng mô tả đi xuyên được nhiều tầng lồng nhau.
+            var input = Input();
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000,
+                'Skill2': { 'Id': 'chieu', 'Program': [ { 'Scope': 'EnemyAll', 'Scpoe': 'EnemyActive' } ] } }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            var hit = issues.Find(i => i.Path.Contains("Scpoe"));
+            Assert.NotNull(hit);
+            Assert.Equal("Generals[0].Skill2.Program[0].Scpoe", hit.Path);
+            Assert.Contains("Scope", hit.Suggestion);
+        }
+
+        [Fact]
+        public void Bat_Duoc_Khoa_Goc_Cua_File_Go_Sai()
+        {
+            // Gõ nhầm khoá gốc thì Newtonsoft trả về danh sách RỖNG: cả roster bốc hơi,
+            // game chạy với 0 tướng chọn được mà không một dòng cảnh báo nào.
+            var input = Input();
+            input.Roster = JObject.Parse(@"{ 'Generalss': [] }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Path.Contains("Generalss"));
+            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Message.Contains("thiếu khoá gốc"));
+        }
+
+        // ── Soát chéo thẻ màn ↔ kịch bản (Terrain/DefenseNation/EnemyCount gõ TAY) ──
 
         [Fact]
         public void Canh_Bao_Khi_The_Man_Choi_Lech_Voi_Kich_Ban()
@@ -171,12 +224,10 @@ namespace Ctxd.Tests
             // stages.json là lời quảng cáo, <Id>.json là sự thật. Hai file KHÔNG tự đồng bộ và
             // hiện không có gì báo khi chúng lệch — thẻ màn cứ thế nói dối người chơi.
             var input = Input();
-            input.Stages.Add(new Ctxd.Battle.Sim.Net.StageInfo
-            { Id = "stage_khanhvang", Name = "Khăn Vàng", Terrain = "Plain", DefenseNation = "Khăn Vàng", EnemyCount = 3 });
-
-            var sc = new Ctxd.Server.ScenarioDto { Terrain = "Water", DefenseNation = "Tào Ngụy" };
-            sc.Defense.Add(new Ctxd.Server.GeneralDto { Id = "d1", Troop = "KyBinh", TroopCapacity = 5000 });
-            input.Scenarios["stage_khanhvang"] = sc;
+            ThemMan(input, @"{ 'Id': 'stage_khanhvang', 'Name': 'Khăn Vàng', 'Terrain': 'Plain',
+                               'DefenseNation': 'Khăn Vàng', 'EnemyCount': 3 }");
+            input.Scenarios["stage_khanhvang"] = JObject.Parse(@"{ 'Terrain': 'Water', 'DefenseNation': 'Tào Ngụy',
+                'Defense': [ { 'Id': 'd1', 'Troop': 'KyBinh', 'TroopCapacity': 5000 } ] }");
 
             var issues = ConfigValidator.Validate(input);
 
@@ -189,12 +240,10 @@ namespace Ctxd.Tests
         public void The_Man_Choi_Khop_Kich_Ban_Thi_KHONG_Bao_Gi_Ca()
         {
             var input = Input();
-            input.Stages.Add(new Ctxd.Battle.Sim.Net.StageInfo
-            { Id = "stage_khanhvang", Name = "Khăn Vàng", Terrain = "Plain", DefenseNation = "Khăn Vàng", EnemyCount = 1 });
-
-            var sc = new Ctxd.Server.ScenarioDto { Terrain = "Plain", DefenseNation = "Khăn Vàng" };
-            sc.Defense.Add(new Ctxd.Server.GeneralDto { Id = "d1", Troop = "KyBinh", TroopCapacity = 5000 });
-            input.Scenarios["stage_khanhvang"] = sc;
+            ThemMan(input, @"{ 'Id': 'stage_khanhvang', 'Name': 'Khăn Vàng', 'Terrain': 'Plain',
+                               'DefenseNation': 'Khăn Vàng', 'EnemyCount': 1 }");
+            input.Scenarios["stage_khanhvang"] = JObject.Parse(@"{ 'Terrain': 'Plain', 'DefenseNation': 'Khăn Vàng',
+                'Defense': [ { 'Id': 'd1', 'Troop': 'KyBinh', 'TroopCapacity': 5000 } ] }");
 
             Assert.Empty(ConfigValidator.Validate(input));
         }
@@ -208,8 +257,7 @@ namespace Ctxd.Tests
             // Unity), KHÔNG phải "không có ngoại hình nào" — kêu lỗi ở đây là kêu oan.
             var input = Input();
             input.KnownVisualIds = null;
-            input.Roster.Add(new Ctxd.Server.GeneralDto
-            { Id = "x", Troop = "KyBinh", TroopCapacity = 9000, VisualId = "999" });
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000, 'VisualId': '999' }");
 
             Assert.DoesNotContain(ConfigValidator.Validate(input), i => i.Path.Contains("VisualId"));
         }
@@ -220,11 +268,8 @@ namespace Ctxd.Tests
             // TerrainBonus là bảng cặp KHOÁ→SỐ; khoá gõ sai bị server bỏ qua kèm cảnh báo,
             // tướng mất trắng phần thiên phú mà người config tưởng đã cho nó.
             var input = Input();
-            input.Roster.Add(new Ctxd.Server.GeneralDto
-            {
-                Id = "x", Troop = "KyBinh", TroopCapacity = 9000,
-                TerrainBonus = new Dictionary<string, double> { { "Citty", 0.25 } },
-            });
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000,
+                                 'TerrainBonus': { 'Citty': 0.25 } }");
 
             var issues = ConfigValidator.Validate(input);
 

@@ -1,46 +1,27 @@
-// ─────────────────────────────────────────────────────────────────────────────
-//  FILE NÀY CỐ Ý KHÔNG BIÊN DỊCH TRONG UNITY — đọc trước khi gỡ #if.
-//
-//  Bộ soát lỗi phải đọc được các DTO (GeneralDto, ScenarioDto, FormationDto…),
-//  mà chúng nằm ở Server/ScenarioLoader.cs + Server/FormationLoader.cs — NGOÀI
-//  thư mục Assets/. Unity chỉ biên dịch những gì trong Assets/ và Packages/, nên
-//  Assembly-CSharp KHÔNG hề có namespace Ctxd.Server: để file này lọt vào Unity
-//  là cả client đứng biên dịch (CS0234), không riêng gì bộ soát lỗi.
-//
-//  Hai project ĐANG dùng file này biên dịch bình thường vì chúng nạp cả hai phía:
-//    · Tests/CtxdSim.Tests/CtxdSim.Tests.csproj — Assets/Ctxd/Config + Server/*.cs
-//    · Server/CtxdServer.csproj — Server/*.cs (thêm Assets/Ctxd/Config khi cần)
-//
-//  Tab Editor ở kế hoạch sau muốn gọi ConfigValidator thì phải giải bài toán DTO
-//  trước (đưa DTO vào Assets/, hoặc tách một assembly dùng chung) — GỠ #if MÀ
-//  KHÔNG LÀM VIỆC ĐÓ thì Unity đỏ ngay. Lúc ấy lỗi sẽ nổ ở chỗ gọi ("không tìm
-//  thấy ConfigValidator"), đúng nơi cần sửa, chứ không phải nổ trên đầu cả client.
-// ─────────────────────────────────────────────────────────────────────────────
-#if !UNITY_5_3_OR_NEWER
-
 using System;
 using System.Collections.Generic;
-using Ctxd.Battle.Sim.Net;
-using Ctxd.Server;
+using Newtonsoft.Json.Linq;
 
 namespace Ctxd.Config
 {
     /// <summary>
     /// Mọi thứ bộ soát lỗi cần, TIÊM TỪ NGOÀI VÀO — nó không tự đọc đĩa và không đụng Unity.
-    /// <para>Nhờ vậy test chạy tất định (không phụ thuộc file thật trong Server/data đang là gì),
-    /// và phần chỉ Unity mới biết — danh sách ngoại hình CÓ THẬT trong kho art — do tab Editor
-    /// nạp giúp ở đợt sau.</para>
+    /// <para>Dữ liệu vào là JSON THÔ chứ không phải DTO đã dựng, và đó là quyết định then chốt.
+    /// Hai lý do: (1) DTO nằm ở Server/ — ngoài Assets/ — nên bộ soát lỗi đọc DTO thì Unity không
+    /// biên dịch nổi, tức là tab Editor không bao giờ chạy được nó; (2) quan trọng hơn, khoá JSON
+    /// gõ sai BỐC HƠI ngay lúc nạp (Wire.cs không đặt MissingMemberHandling), nên nhìn qua DTO thì
+    /// không còn gì để mà soát. Đọc thô là cách duy nhất thấy được loại lỗi đó.</para>
     /// </summary>
     public sealed class ValidationInput
     {
-        /// <summary>Tướng chọn được, từ roster.json.</summary>
-        public List<GeneralDto> Roster = new List<GeneralDto>();
-        /// <summary>Thư viện đội hình, từ formations.json.</summary>
-        public FormationLibraryDto Formations;
-        /// <summary>Thẻ giới thiệu màn chơi, từ stages.json.</summary>
-        public List<StageInfo> Stages = new List<StageInfo>();
+        /// <summary>Nội dung roster.json — <c>{ "Generals": [ … ] }</c>.</summary>
+        public JObject Roster;
+        /// <summary>Nội dung formations.json — <c>{ "Formations": [ … ] }</c>.</summary>
+        public JObject Formations;
+        /// <summary>Nội dung stages.json — <c>{ "Stages": [ … ] }</c>.</summary>
+        public JObject Stages;
         /// <summary>Trận đánh thật, tra theo Id màn: "stage_khanhvang" → nội dung stage_khanhvang.json.</summary>
-        public Dictionary<string, ScenarioDto> Scenarios = new Dictionary<string, ScenarioDto>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, JObject> Scenarios = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Mã ngoại hình CÓ THẬT trong kho art.
         /// <para><b>null nghĩa là "BỎ QUA kiểm này"</b>, KHÔNG phải "kho rỗng" — nơi gọi chạy ngoài
@@ -53,9 +34,12 @@ namespace Ctxd.Config
     }
 
     /// <summary>
-    /// Bộ soát lỗi dữ liệu config — liều thuốc cho căn bệnh lớn nhất của dự án: server NUỐT IM LẶNG
-    /// mọi enum gõ sai (<c>Enum.TryParse</c> hỏng thì rơi về mặc định, trận vẫn chạy, không ai hay).
+    /// Bộ soát lỗi dữ liệu config — liều thuốc cho căn bệnh lớn nhất của dự án: mọi thứ khai sai
+    /// đều bị NUỐT IM LẶNG. Enum gõ sai thì <c>Enum.TryParse</c> hỏng rồi rơi về mặc định; khoá gõ
+    /// sai thì Newtonsoft vứt thẳng. Cả hai đều để trận chạy tiếp như không có chuyện gì.
     /// Ở đây ta nói thẳng ra chỗ sai, kèm "ý bạn là X phải không".
+    /// <para>Bộ soát lỗi duyệt theo BẢNG MÔ TẢ (<see cref="ConfigSchema"/>) chứ không theo lớp C#,
+    /// nên thêm trường mới vào bảng là nó biết soát ngay, không phải sửa ở đây.</para>
     /// <para><b>Dữ liệu sạch thì trả về danh sách RỖNG.</b> Đây là ràng buộc thiết kế chứ không phải
     /// chi tiết cài đặt: bộ soát lỗi kêu vu vơ thì người dùng tắt nó đi, và thế là mất sạch giá trị.
     /// Vì vậy mọi trường bỏ trống đều được coi là "dùng mặc định" — hợp lệ, không kêu.</para>
@@ -72,174 +56,70 @@ namespace Ctxd.Config
             if (input == null) return issues;
             var known = new Known(input);
 
-            SoatThuVienDoiHinh(input, known, issues);
-
-            if (input.Roster != null)
-                for (int i = 0; i < input.Roster.Count; i++)
-                    SoatTuong(input.Roster[i], FileRoster, $"Generals[{i}]", known, issues);
-
-            SoatManChoi(input, known, issues);
-
-            // Duyệt theo khoá đã SẮP XẾP: Dictionary không hứa thứ tự, mà danh sách lỗi nhảy lung
-            // tung giữa hai lần chạy thì không so được với lần trước.
-            if (input.Scenarios != null)
-                foreach (var id in SapXep(input.Scenarios.Keys))
-                    SoatKichBan(input.Scenarios[id], string.IsNullOrEmpty(id) ? "scenario.json" : id + ".json",
-                                known, issues);
-
+            SoatFileDoiHinh(input, known, issues);
+            SoatFileTuong(input, known, issues);
+            SoatFileManChoi(input, known, issues);
+            SoatCacKichBan(input, known, issues);
             return issues;
         }
 
-        // ── Thư viện đội hình ────────────────────────────────────────────────────
+        // ── Bốn file gốc ─────────────────────────────────────────────────────────
 
-        static void SoatThuVienDoiHinh(ValidationInput input, Known known, List<ConfigIssue> issues)
+        static void SoatFileDoiHinh(ValidationInput input, Known known, List<ConfigIssue> issues)
         {
-            var lib = input.Formations;
-            if (lib == null || lib.Formations == null) return;
-
+            var arr = MangGoc(input.Formations, "Formations", FileFormations, issues);
+            if (arr == null) return;
+            var spec = ConfigSchema.Get("formation");
             var daGap = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < lib.Formations.Count; i++)
+
+            for (int i = 0; i < arr.Count; i++)
             {
-                var f = lib.Formations[i];
-                if (f == null) continue;
+                var f = arr[i] as JObject;
+                if (f == null) { KhongPhaiDoiTuong(FileFormations, $"Formations[{i}]", arr[i], issues); continue; }
+
+                string id = ChuoiCua(f, "Id");
                 // Kèm Id ngay trong đường dẫn: người đọc nhận ra đội hình mình vừa sửa nhanh hơn
                 // nhiều so với việc đếm xem "Formations[7]" là cái nào.
-                string path = string.IsNullOrEmpty(f.Id) ? $"Formations[{i}]" : $"Formations[{i}]({f.Id})";
+                string path = string.IsNullOrEmpty(id) ? $"Formations[{i}]" : $"Formations[{i}]({id})";
 
-                if (string.IsNullOrEmpty(f.Id))
+                if (!string.IsNullOrEmpty(id) && !daGap.Add(id))
                     Them(issues, IssueLevel.Error, FileFormations, Noi(path, "Id"),
-                         "đội hình không có Id — không tướng nào gọi tới được, và thư viện bỏ nó lúc nạp.");
-                else if (!daGap.Add(f.Id))
-                    Them(issues, IssueLevel.Error, FileFormations, Noi(path, "Id"),
-                         $"Id '{f.Id}' bị trùng với một đội hình khai trước — thư viện chỉ giữ được một bản, " +
+                         $"Id '{id}' bị trùng với một đội hình khai trước — thư viện chỉ giữ được một bản, " +
                          "bản kia mất hút mà không ai hay.");
 
-                if (f.Cells == null || f.Cells.Count == 0)
-                    Them(issues, IssueLevel.Error, FileFormations, Noi(path, "Cells"),
-                         "đội hình không có ô nào — server cảnh báo rồi cho tướng rơi về khối vuông mặc định, " +
-                         "và tướng KHÔNG ăn được hệ số thưởng của đội hình.");
-
-                SoatDanhSachEnum("formation", "FavouredTroops", f.FavouredTroops, FileFormations, path, issues);
-
-                if (f.Cells == null) continue;
-                for (int c = 0; c < f.Cells.Count; c++)
-                {
-                    var o = f.Cells[c];
-                    if (o == null) continue;
-                    string cpath = $"{path}.Cells[{c}]";
-                    SoatEnum("cell", "Troop", o.Troop, FileFormations, cpath, issues);
-                    SoatNgoaiHinh(known, o.VisualId, FileFormations, Noi(cpath, "VisualId"), issues);
-                }
+                SoatDoiTuong(f, spec, FileFormations, path, known, issues);
             }
         }
 
-        // ── Tướng (đệ quy: phó tướng, chiến pháp, biến thể, chương trình rule) ───
-
-        static void SoatTuong(GeneralDto g, string file, string path, Known known, List<ConfigIssue> issues)
+        static void SoatFileTuong(ValidationInput input, Known known, List<ConfigIssue> issues)
         {
-            if (g == null) return;
-
-            // (1) enum gõ sai — chỗ server nuốt im lặng nhiều nhất
-            SoatEnum("general", "Troop", g.Troop, file, path, issues);
-            SoatEnum("general", "RowShape", g.RowShape, file, path, issues);
-            SoatDanhSachEnum("general", "RowShapes", g.RowShapes, file, path, issues);
-            SoatKhoaBang("general", "TerrainBonus", g.TerrainBonus, file, path, issues);
-            SoatKhoaBang("general", "CounterVsTroop", g.CounterVsTroop, file, path, issues);
-
-            // Formation là BẢNG hai chiều (hàng × nhóm) nên không dùng lại được hàm danh sách phẳng.
-            var fSpec = Spec("general", "Formation");
-            if (g.Formation != null && fSpec != null)
-                for (int r = 0; r < g.Formation.Count; r++)
-                {
-                    var hang = g.Formation[r];
-                    if (hang == null) continue;
-                    for (int c = 0; c < hang.Count; c++)
-                        SoatGiaTriEnum(fSpec.Allowed, hang[c], file, $"{path}.Formation[{r}][{c}]", issues);
-                }
-
-            // (2) tham chiếu đội hình hỏng
-            bool coDoiHinh = !string.IsNullOrEmpty(g.FormationId);
-            if (coDoiHinh && !known.FormationIds.Contains(g.FormationId))
-                Them(issues, IssueLevel.Error, file, Noi(path, "FormationId"),
-                     $"đội hình '{g.FormationId}' không có trong thư viện — server cho tướng rơi về đường cũ, " +
-                     "và tướng KHÔNG ăn được hệ số thưởng của đội hình.",
-                     GoiY(g.FormationId, known.FormationIdList));
-
-            // (3) ngoại hình không có trong kho
-            SoatNgoaiHinh(known, g.VisualId, file, Noi(path, "VisualId"), issues);
-            SoatNgoaiHinh(known, g.LowHpVisualId, file, Noi(path, "LowHpVisualId"), issues);
-            SoatNgoaiHinh(known, g.LastRowMiddleVisualId, file, Noi(path, "LastRowMiddleVisualId"), issues);
-
-            // (4) khai thừa — không hỏng trận, nhưng người config tưởng mình vừa chỉnh một thứ
-            //     mà thật ra nó bị vứt đi. Cảnh báo, không phải lỗi.
-            if (coDoiHinh)
+            var arr = MangGoc(input.Roster, "Generals", FileRoster, issues);
+            if (arr == null) return;
+            var spec = ConfigSchema.Get("general");
+            for (int i = 0; i < arr.Count; i++)
             {
-                if (g.Deputy != null)
-                    Them(issues, IssueLevel.Warning, file, Noi(path, "Deputy"),
-                         "khai cả FormationId lẫn Deputy — server giữ đội hình thư viện và BỎ QUA phó tướng.");
-                if (!string.IsNullOrEmpty(g.RowShape))
-                    Them(issues, IssueLevel.Warning, file, Noi(path, "RowShape"),
-                         "khai cả FormationId lẫn RowShape — đội hình thư viện thắng, RowShape bị bỏ qua.");
-                if (g.RowShapes != null && g.RowShapes.Count > 0)
-                    Them(issues, IssueLevel.Warning, file, Noi(path, "RowShapes"),
-                         "khai cả FormationId lẫn RowShapes — đội hình thư viện thắng, RowShapes bị bỏ qua.");
-                if (g.Formation != null && g.Formation.Count > 0)
-                    Them(issues, IssueLevel.Warning, file, Noi(path, "Formation"),
-                         "khai cả FormationId lẫn Formation — đội hình thư viện thắng, Formation bị bỏ qua.");
+                var g = arr[i] as JObject;
+                if (g == null) { KhongPhaiDoiTuong(FileRoster, $"Generals[{i}]", arr[i], issues); continue; }
+                SoatDoiTuong(g, spec, FileRoster, $"Generals[{i}]", known, issues);
             }
-
-            // (8) lệch cấu trúc của ĐƯỜNG CŨ. Chỉ xét khi không có FormationId: có rồi thì cả hai
-            //     trường đều bị bỏ qua, kêu thêm ở đây chỉ là kêu hai lần một chuyện.
-            if (!coDoiHinh && g.Formation != null && g.Formation.Count > 0 && g.Rows != g.Formation.Count)
-                Them(issues, IssueLevel.Warning, file, Noi(path, "Rows"),
-                     $"Formation khai {g.Formation.Count} hàng nhưng Rows = {g.Rows} — trận đánh theo Formation, " +
-                     "còn thẻ tướng ở màn \"Chọn tướng\" khoe theo Rows, nên thẻ nói dối người chơi.");
-
-            if (g.Deputy != null) SoatTuong(g.Deputy, file, Noi(path, "Deputy"), known, issues);
-            if (g.Skill1 != null) SoatChienPhap(g.Skill1, file, Noi(path, "Skill1"), issues);
-            if (g.Skill2 != null) SoatChienPhap(g.Skill2, file, Noi(path, "Skill2"), issues);
-            if (g.Skill2Variants != null)
-                for (int i = 0; i < g.Skill2Variants.Count; i++)
-                    SoatChienPhap(g.Skill2Variants[i], file, $"{path}.Skill2Variants[{i}]", issues);
         }
 
-        static void SoatChienPhap(TacticDto t, string file, string path, List<ConfigIssue> issues)
+        static void SoatFileManChoi(ValidationInput input, Known known, List<ConfigIssue> issues)
         {
-            if (t == null) return;
-            SoatEnum("tactic", "Kind", t.Kind, file, path, issues);
-            SoatEnum("tactic", "TerrainTag", t.TerrainTag, file, path, issues);
-            if (t.Program == null) return;
-            for (int i = 0; i < t.Program.Count; i++)
-                SoatBuocRule(t.Program[i], file, $"{path}.Program[{i}]", issues);
-        }
+            var arr = MangGoc(input.Stages, "Stages", FileStages, issues);
+            if (arr == null) return;
+            var spec = ConfigSchema.Get("stage");
 
-        static void SoatBuocRule(RuleStepDto s, string file, string path, List<ConfigIssue> issues)
-        {
-            if (s == null) return;
-            SoatEnum("rulestep", "Scope", s.Scope, file, path, issues);
-            SoatEnum("rulestep", "Rows", s.Rows, file, path, issues);
-            SoatEnum("rulestep", "Condition", s.Condition, file, path, issues);
-            SoatEnum("rulestep", "CondTerrain", s.CondTerrain, file, path, issues);
-            SoatEnum("rulestep", "CondTroop", s.CondTroop, file, path, issues);
-            SoatEnum("rulestep", "Action", s.Action, file, path, issues);
-            SoatEnum("rulestep", "Dist", s.Dist, file, path, issues);
-            SoatDanhSachEnum("rulestep", "TroopFilter", s.TroopFilter, file, path, issues);
-        }
-
-        // ── Màn chơi + soát chéo thẻ màn ↔ trận thật ─────────────────────────────
-
-        static void SoatManChoi(ValidationInput input, Known known, List<ConfigIssue> issues)
-        {
-            if (input.Stages == null) return;
-            for (int i = 0; i < input.Stages.Count; i++)
+            for (int i = 0; i < arr.Count; i++)
             {
-                var st = input.Stages[i];
-                if (st == null) continue;
-                string path = string.IsNullOrEmpty(st.Id) ? $"Stages[{i}]" : $"Stages[{i}]({st.Id})";
+                var st = arr[i] as JObject;
+                if (st == null) { KhongPhaiDoiTuong(FileStages, $"Stages[{i}]", arr[i], issues); continue; }
 
-                SoatEnum("stage", "Terrain", st.Terrain, FileStages, path, issues);
+                string id = ChuoiCua(st, "Id");
+                string path = string.IsNullOrEmpty(id) ? $"Stages[{i}]" : $"Stages[{i}]({id})";
+                SoatDoiTuong(st, spec, FileStages, path, known, issues);
 
-                if (string.IsNullOrEmpty(st.Id))
+                if (string.IsNullOrEmpty(id))
                 {
                     Them(issues, IssueLevel.Error, FileStages, Noi(path, "Id"),
                          "màn chơi không có Id — Id vừa là khoá vừa LÀ TÊN FILE kịch bản, thiếu nó thì " +
@@ -247,14 +127,27 @@ namespace Ctxd.Config
                     continue;
                 }
 
-                // (7) thiếu file kịch bản
-                if (known.StageFiles != null && !known.StageFiles.Contains(st.Id))
+                if (known.StageFiles != null && !known.StageFiles.Contains(id))
                     Them(issues, IssueLevel.Error, FileStages, Noi(path, "Id"),
-                         $"màn chơi '{st.Id}' không có file kịch bản '{st.Id}.json' — bấm vào màn sẽ không tìm " +
+                         $"màn chơi '{id}' không có file kịch bản '{id}.json' — bấm vào màn sẽ không tìm " +
                          "thấy trận và game rơi về một trận mặc định dựng sẵn.",
-                         GoiY(st.Id, known.StageFiles));
+                         GoiY(id, known.StageFiles));
 
-                SoatCheoTheMan(st, path, input, issues);
+                SoatCheoTheMan(st, id, path, input, issues);
+            }
+        }
+
+        static void SoatCacKichBan(ValidationInput input, Known known, List<ConfigIssue> issues)
+        {
+            if (input.Scenarios == null) return;
+            var spec = ConfigSchema.Get("scenario");
+            // Duyệt theo khoá đã SẮP XẾP: Dictionary không hứa thứ tự, mà danh sách lỗi nhảy lung
+            // tung giữa hai lần chạy thì không so được với lần trước.
+            foreach (var id in SapXep(input.Scenarios.Keys))
+            {
+                var sc = input.Scenarios[id];
+                if (sc == null) continue;
+                SoatDoiTuong(sc, spec, string.IsNullOrEmpty(id) ? "scenario.json" : id + ".json", "", known, issues);
             }
         }
 
@@ -264,79 +157,169 @@ namespace Ctxd.Config
         /// rồi quên sửa thẻ thì thẻ cứ thế nói dối người chơi, mãi mãi.
         /// <para>Cảnh báo chứ không phải lỗi: trận vẫn đánh được, chỉ là thẻ sai.</para>
         /// </summary>
-        static void SoatCheoTheMan(StageInfo st, string path, ValidationInput input, List<ConfigIssue> issues)
+        static void SoatCheoTheMan(JObject st, string id, string path, ValidationInput input, List<ConfigIssue> issues)
         {
             if (input.Scenarios == null) return;
-            ScenarioDto sc;
-            if (!input.Scenarios.TryGetValue(st.Id, out sc) || sc == null) return;
+            JObject sc;
+            if (!input.Scenarios.TryGetValue(id, out sc) || sc == null) return;
 
-            if (!string.IsNullOrEmpty(st.Terrain) && !string.IsNullOrEmpty(sc.Terrain)
-                && !string.Equals(st.Terrain, sc.Terrain, StringComparison.OrdinalIgnoreCase))
+            string theDiaHinh = ChuoiCua(st, "Terrain"), thatDiaHinh = ChuoiCua(sc, "Terrain");
+            if (!string.IsNullOrEmpty(theDiaHinh) && !string.IsNullOrEmpty(thatDiaHinh)
+                && !string.Equals(theDiaHinh, thatDiaHinh, StringComparison.OrdinalIgnoreCase))
                 Them(issues, IssueLevel.Warning, FileStages, Noi(path, "Terrain"),
-                     $"thẻ màn ghi địa hình '{st.Terrain}' nhưng trận thật trong '{st.Id}.json' đánh ở " +
-                     $"'{sc.Terrain}' — thẻ hứa một đằng, đánh ra một nẻo.");
+                     $"thẻ màn ghi địa hình '{theDiaHinh}' nhưng trận thật trong '{id}.json' đánh ở " +
+                     $"'{thatDiaHinh}' — thẻ hứa một đằng, đánh ra một nẻo.");
 
-            if (!string.IsNullOrEmpty(st.DefenseNation) && !string.IsNullOrEmpty(sc.DefenseNation)
-                && !string.Equals(st.DefenseNation, sc.DefenseNation, StringComparison.Ordinal))
+            string thePhe = ChuoiCua(st, "DefenseNation"), thatPhe = ChuoiCua(sc, "DefenseNation");
+            if (!string.IsNullOrEmpty(thePhe) && !string.IsNullOrEmpty(thatPhe)
+                && !string.Equals(thePhe, thatPhe, StringComparison.Ordinal))
                 Them(issues, IssueLevel.Warning, FileStages, Noi(path, "DefenseNation"),
-                     $"thẻ màn ghi phe địch là '{st.DefenseNation}' nhưng trong trận tên phe hiện ra là " +
-                     $"'{sc.DefenseNation}'.");
+                     $"thẻ màn ghi phe địch là '{thePhe}' nhưng trong trận tên phe hiện ra là '{thatPhe}'.");
 
-            int thatSu = sc.Defense == null ? 0 : sc.Defense.Count;
-            if (st.EnemyCount != thatSu)
+            var def = MangCua(sc, "Defense");
+            int thatSu = def == null ? 0 : def.Count;
+            int khoe = SoNguyenCua(st, "EnemyCount", 0);
+            if (khoe != thatSu)
                 Them(issues, IssueLevel.Warning, FileStages, Noi(path, "EnemyCount"),
-                     $"thẻ màn khoe {st.EnemyCount} tướng địch nhưng trận thật có {thatSu} — con số này gõ tay, " +
+                     $"thẻ màn khoe {khoe} tướng địch nhưng trận thật có {thatSu} — con số này gõ tay, " +
                      "KHÔNG tự đếm từ file kịch bản.");
         }
 
-        // ── Kịch bản ─────────────────────────────────────────────────────────────
+        // ── Duyệt một đối tượng theo bảng mô tả ──────────────────────────────────
 
-        static void SoatKichBan(ScenarioDto sc, string file, Known known, List<ConfigIssue> issues)
+        /// <summary>
+        /// Soát MỘT đối tượng JSON theo bảng mô tả của nó, rồi đi tiếp xuống các đối tượng lồng bên
+        /// trong. Đây là chỗ bắt được loại lỗi VÔ HÌNH: khoá gõ sai. Newtonsoft vứt khoá lạ đi không
+        /// một lời nào (Wire.cs không đặt MissingMemberHandling), nên `"Trooop": "KyBinh"` làm tướng
+        /// im lặng giữ nguyên binh chủng mặc định — người config đinh ninh mình vừa đổi xong.
+        /// </summary>
+        static void SoatDoiTuong(JObject obj, TypeSpec spec, string file, string path, Known known,
+                                 List<ConfigIssue> issues)
         {
-            if (sc == null) return;
-            SoatEnum("scenario", "Terrain", sc.Terrain, file, "", issues);
-            SoatDoiQuan(sc.Offense, "Offense", file, known, issues);
-            SoatDoiQuan(sc.Defense, "Defense", file, known, issues);
-            SoatDoiQuan(sc.OffenseReserve, "OffenseReserve", file, known, issues);
-            SoatDoiQuan(sc.DefenseReserve, "DefenseReserve", file, known, issues);
+            if (obj == null || spec == null) return;
+
+            foreach (var p in obj.Properties())
+            {
+                var f = spec.Field(p.Name);
+                if (f == null)
+                {
+                    Them(issues, IssueLevel.Error, file, Noi(path, p.Name),
+                         $"'{p.Name}' không phải trường của {spec.Name} — Newtonsoft vứt khoá lạ đi trong " +
+                         "im lặng, nên thứ bạn vừa khai KHÔNG hề tới được trận đánh.",
+                         GoiY(p.Name, TenTruong(spec)));
+                    continue;
+                }
+                // Đường dẫn giữ nguyên cách gõ TRONG FILE (p.Name) chứ không phải tên chuẩn trong
+                // bảng — để tool nhảy tới đúng dòng người dùng đang nhìn.
+                SoatTruong(f, p.Value, file, Noi(path, p.Name), known, issues);
+            }
+
+            // Luật riêng theo LOẠI. Đặt ở đây (chứ không ở vòng lặp file) để phó tướng và tướng
+            // trong kịch bản cũng được soát y như tướng ở roster.
+            if (Trung(spec.Id, "general")) LuatRiengTuong(obj, file, path, issues);
+            else if (Trung(spec.Id, "formation")) LuatRiengDoiHinh(obj, file, path, issues);
         }
 
-        static void SoatDoiQuan(List<GeneralDto> ds, string ten, string file, Known known, List<ConfigIssue> issues)
+        static void SoatTruong(FieldSpec f, JToken val, string file, string path, Known known,
+                               List<ConfigIssue> issues)
         {
-            if (ds == null) return;
-            for (int i = 0; i < ds.Count; i++) SoatTuong(ds[i], file, $"{ten}[{i}]", known, issues);
+            if (val == null || val.Type == JTokenType.Null) return;   // bỏ trống = dùng mặc định
+
+            switch (f.Kind)
+            {
+                case FieldKind.Enum:
+                {
+                    var s = ChuoiDon(val);
+                    if (s == null) { SaiHinhDang(file, path, "một giá trị đơn", val, issues); return; }
+                    SoatGiaTriEnum(f.Allowed, s, file, path, issues);
+                    return;
+                }
+                case FieldKind.Ref:
+                {
+                    var s = ChuoiDon(val);
+                    if (s == null) { SaiHinhDang(file, path, "một giá trị đơn", val, issues); return; }
+                    SoatThamChieu(f, s, file, path, known, issues);
+                    return;
+                }
+                case FieldKind.ArtId:
+                {
+                    var s = ChuoiDon(val);
+                    if (s == null) { SaiHinhDang(file, path, "một giá trị đơn", val, issues); return; }
+                    SoatNgoaiHinh(known, s, file, path, issues);
+                    return;
+                }
+                case FieldKind.List: SoatDanhSach(f, val, file, path, issues); return;
+                case FieldKind.Map: SoatBangCap(f, val, file, path, issues); return;
+                case FieldKind.Nested: SoatLong(f, val, file, path, known, issues); return;
+            }
         }
 
-        // ── Mấy hàm dùng chung ───────────────────────────────────────────────────
-
-        /// <summary>Giá trị enum khai sai → LỖI kèm gợi ý. Bỏ trống KHÔNG phải lỗi: server dùng mặc định
-        /// và bảng mô tả đã ghi rõ mặc định là gì.</summary>
-        static void SoatEnum(string bang, string truong, string giaTri, string file, string path,
-                             List<ConfigIssue> issues)
+        /// <summary>Danh sách mà từng PHẦN TỬ là tên enum. Có một trường LỒNG hai tầng
+        /// (<c>general.Formation</c> = hàng × nhóm) nên phải mở thêm một lớp mảng nữa.</summary>
+        static void SoatDanhSach(FieldSpec f, JToken val, string file, string path, List<ConfigIssue> issues)
         {
-            var spec = Spec(bang, truong);
-            if (spec != null) SoatGiaTriEnum(spec.Allowed, giaTri, file, Noi(path, truong), issues);
-        }
+            var arr = val as JArray;
+            if (arr == null) { SaiHinhDang(file, path, "một danh sách [...]", val, issues); return; }
+            if (f.Allowed == null || f.Allowed.Length == 0) return;
 
-        /// <summary>Danh sách mà từng PHẦN TỬ là tên enum (FavouredTroops, RowShapes, TroopFilter…).</summary>
-        static void SoatDanhSachEnum(string bang, string truong, IList<string> ds, string file, string path,
-                                     List<ConfigIssue> issues)
-        {
-            var spec = Spec(bang, truong);
-            if (spec == null || ds == null) return;
-            for (int i = 0; i < ds.Count; i++)
-                SoatGiaTriEnum(spec.Allowed, ds[i], file, $"{Noi(path, truong)}[{i}]", issues);
+            for (int i = 0; i < arr.Count; i++)
+            {
+                var hang = arr[i] as JArray;
+                if (hang != null)
+                    for (int j = 0; j < hang.Count; j++)
+                        SoatGiaTriEnum(f.Allowed, ChuoiDon(hang[j]), file, $"{path}[{i}][{j}]", issues);
+                else
+                    SoatGiaTriEnum(f.Allowed, ChuoiDon(arr[i]), file, $"{path}[{i}]", issues);
+            }
         }
 
         /// <summary>Bảng cặp KHOÁ→SỐ mà KHOÁ là tên enum (TerrainBonus, CounterVsTroop). Khoá gõ sai
         /// bị server bỏ qua, tướng mất trắng phần thiên phú mà người config tưởng đã cho nó.</summary>
-        static void SoatKhoaBang(string bang, string truong, Dictionary<string, double> map, string file,
-                                 string path, List<ConfigIssue> issues)
+        static void SoatBangCap(FieldSpec f, JToken val, string file, string path, List<ConfigIssue> issues)
         {
-            var spec = Spec(bang, truong);
-            if (spec == null || map == null) return;
-            foreach (var khoa in SapXep(map.Keys))
-                SoatGiaTriEnum(spec.Allowed, khoa, file, $"{Noi(path, truong)}[{khoa}]", issues);
+            var obj = val as JObject;
+            if (obj == null) { SaiHinhDang(file, path, "một bảng { \"Khoá\": số }", val, issues); return; }
+            if (f.Allowed == null || f.Allowed.Length == 0) return;
+            foreach (var p in obj.Properties())
+                SoatGiaTriEnum(f.Allowed, p.Name, file, $"{path}[{p.Name}]", issues);
+        }
+
+        static void SoatLong(FieldSpec f, JToken val, string file, string path, Known known,
+                             List<ConfigIssue> issues)
+        {
+            var con = ConfigSchema.Get(f.RefTarget);
+            if (con == null) return;
+
+            if (!f.IsList)
+            {
+                var o = val as JObject;
+                if (o == null) { SaiHinhDang(file, path, "một đối tượng {...}", val, issues); return; }
+                SoatDoiTuong(o, con, file, path, known, issues);
+                return;
+            }
+
+            var arr = val as JArray;
+            if (arr == null) { SaiHinhDang(file, path, "một danh sách [...]", val, issues); return; }
+            for (int i = 0; i < arr.Count; i++)
+            {
+                var o = arr[i] as JObject;
+                if (o == null) { KhongPhaiDoiTuong(file, $"{path}[{i}]", arr[i], issues); continue; }
+                SoatDoiTuong(o, con, file, $"{path}[{i}]", known, issues);
+            }
+        }
+
+        static void SoatThamChieu(FieldSpec f, string giaTri, string file, string path, Known known,
+                                  List<ConfigIssue> issues)
+        {
+            if (string.IsNullOrEmpty(giaTri)) return;
+            // Chỉ tra được thứ ta có sổ: đội hình. NextTacticId trỏ tới chiến pháp khai NGAY TRONG
+            // trận đấu, không có sổ tra nào cả — kêu ở đây chỉ tổ kêu oan.
+            if (!Trung(f.RefTarget, "formation")) return;
+            if (known.FormationIds.Contains(giaTri)) return;
+            Them(issues, IssueLevel.Error, file, path,
+                 $"đội hình '{giaTri}' không có trong thư viện — server cho tướng rơi về đường cũ, " +
+                 "và tướng KHÔNG ăn được hệ số thưởng của đội hình.",
+                 GoiY(giaTri, known.FormationIdList));
         }
 
         static void SoatGiaTriEnum(string[] allowed, string giaTri, string file, string duongDan,
@@ -361,6 +344,110 @@ namespace Ctxd.Config
                  GoiY(giaTri, known.VisualIds));
         }
 
+        // ── Luật riêng của từng loại đối tượng ───────────────────────────────────
+
+        static void LuatRiengTuong(JObject g, string file, string path, List<ConfigIssue> issues)
+        {
+            bool coDoiHinh = !string.IsNullOrEmpty(ChuoiCua(g, "FormationId"));
+            var formation = MangCua(g, "Formation");
+
+            // Khai thừa — không hỏng trận, nhưng người config tưởng mình vừa chỉnh một thứ mà thật
+            // ra nó bị vứt đi. Cảnh báo, không phải lỗi.
+            if (coDoiHinh)
+            {
+                if (Lay(g, "Deputy") != null)
+                    Them(issues, IssueLevel.Warning, file, Noi(path, "Deputy"),
+                         "khai cả FormationId lẫn Deputy — server giữ đội hình thư viện và BỎ QUA phó tướng.");
+                if (!string.IsNullOrEmpty(ChuoiCua(g, "RowShape")))
+                    Them(issues, IssueLevel.Warning, file, Noi(path, "RowShape"),
+                         "khai cả FormationId lẫn RowShape — đội hình thư viện thắng, RowShape bị bỏ qua.");
+                var rowShapes = MangCua(g, "RowShapes");
+                if (rowShapes != null && rowShapes.Count > 0)
+                    Them(issues, IssueLevel.Warning, file, Noi(path, "RowShapes"),
+                         "khai cả FormationId lẫn RowShapes — đội hình thư viện thắng, RowShapes bị bỏ qua.");
+                if (formation != null && formation.Count > 0)
+                    Them(issues, IssueLevel.Warning, file, Noi(path, "Formation"),
+                         "khai cả FormationId lẫn Formation — đội hình thư viện thắng, Formation bị bỏ qua.");
+                return;   // có FormationId thì Rows cũng bị bỏ qua nốt — xét tiếp là kêu thừa
+            }
+
+            // Lệch cấu trúc của ĐƯỜNG CŨ. Mặc định 4 hàng lấy theo GeneralDto.Rows.
+            if (formation != null && formation.Count > 0)
+            {
+                int rows = SoNguyenCua(g, "Rows", 4);
+                if (rows != formation.Count)
+                    Them(issues, IssueLevel.Warning, file, Noi(path, "Rows"),
+                         $"Formation khai {formation.Count} hàng nhưng Rows = {rows} — trận đánh theo Formation, " +
+                         "còn thẻ tướng ở màn \"Chọn tướng\" khoe theo Rows, nên thẻ nói dối người chơi.");
+            }
+        }
+
+        static void LuatRiengDoiHinh(JObject f, string file, string path, List<ConfigIssue> issues)
+        {
+            if (string.IsNullOrEmpty(ChuoiCua(f, "Id")))
+                Them(issues, IssueLevel.Error, file, Noi(path, "Id"),
+                     "đội hình không có Id — không tướng nào gọi tới được, và thư viện bỏ nó lúc nạp.");
+
+            var cells = MangCua(f, "Cells");
+            if (cells == null || cells.Count == 0)
+                Them(issues, IssueLevel.Error, file, Noi(path, "Cells"),
+                     "đội hình không có ô nào — server cảnh báo rồi cho tướng rơi về khối vuông mặc định, " +
+                     "và tướng KHÔNG ăn được hệ số thưởng của đội hình.");
+        }
+
+        // ── Mấy hàm dùng chung ───────────────────────────────────────────────────
+
+        /// <summary>Lấy mảng ở khoá gốc của file, và kêu nếu khoá gốc sai. Gõ nhầm "Generalss" thì
+        /// Newtonsoft trả về danh sách RỖNG — cả roster bốc hơi, game chạy với 0 tướng chọn được,
+        /// và không một dòng cảnh báo nào. Trả null nghĩa là không có gì để soát tiếp.</summary>
+        static JArray MangGoc(JObject goc, string khoa, string file, List<ConfigIssue> issues)
+        {
+            if (goc == null) return null;   // nơi gọi không cung cấp file này → bỏ qua
+
+            JToken dung = null;
+            foreach (var p in goc.Properties())
+            {
+                if (Trung(p.Name, khoa)) { dung = p.Value; continue; }
+                Them(issues, IssueLevel.Error, file, p.Name,
+                     $"'{p.Name}' không có nghĩa gì ở gốc {file} — Newtonsoft vứt nó đi trong im lặng.",
+                     GoiY(p.Name, new[] { khoa }));
+            }
+
+            if (dung == null || dung.Type == JTokenType.Null)
+            {
+                Them(issues, IssueLevel.Error, file, khoa,
+                     $"{file} thiếu khoá gốc '{khoa}' — nạp lên thì danh sách RỖNG, và không một dòng " +
+                     "cảnh báo nào cho biết vì sao.");
+                return null;
+            }
+
+            var mang = dung as JArray;
+            if (mang == null) SaiHinhDang(file, khoa, "một danh sách [...]", dung, issues);
+            return mang;
+        }
+
+        static void SaiHinhDang(string file, string path, string canLa, JToken val, List<ConfigIssue> issues)
+            => Them(issues, IssueLevel.Error, file, path,
+                    $"phải là {canLa}, nhưng đang khai là {LoaiJson(val)} — nạp lên sẽ hỏng hoặc bị bỏ qua.");
+
+        static void KhongPhaiDoiTuong(string file, string path, JToken val, List<ConfigIssue> issues)
+            => SaiHinhDang(file, path, "một đối tượng {...}", val, issues);
+
+        static string LoaiJson(JToken v)
+        {
+            if (v == null) return "trống";
+            switch (v.Type)
+            {
+                case JTokenType.Array: return "một danh sách";
+                case JTokenType.Object: return "một đối tượng";
+                case JTokenType.String: return "một chuỗi";
+                case JTokenType.Integer:
+                case JTokenType.Float: return "một con số";
+                case JTokenType.Boolean: return "đúng/sai";
+                default: return v.Type.ToString();
+            }
+        }
+
         static void Them(List<ConfigIssue> issues, IssueLevel level, string file, string path, string message,
                          string suggestion = "")
             => issues.Add(new ConfigIssue
@@ -374,21 +461,50 @@ namespace Ctxd.Config
             return string.IsNullOrEmpty(gan) ? "" : $"ý bạn là {gan}?";
         }
 
-        static FieldSpec Spec(string bang, string truong)
+        static List<string> TenTruong(TypeSpec spec)
         {
-            var t = ConfigSchema.Get(bang);
-            return t == null ? null : t.Field(truong);
+            var l = new List<string>();
+            foreach (var f in spec.Fields) l.Add(f.Name);
+            return l;
         }
 
         /// <summary>Nối đường dẫn, bỏ dấu chấm thừa ở gốc file (kịch bản khai trường ngay ở gốc).</summary>
         static string Noi(string path, string truong)
             => string.IsNullOrEmpty(path) ? truong : path + "." + truong;
 
+        static bool Trung(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
         static List<string> SapXep(IEnumerable<string> nguon)
         {
             var l = new List<string>(nguon);
             l.Sort(StringComparer.Ordinal);
             return l;
+        }
+
+        // ── Đọc JSON không phân biệt hoa thường, khớp cách Newtonsoft khớp tên trường ──
+
+        static JToken Lay(JObject o, string ten)
+        {
+            if (o == null) return null;
+            foreach (var p in o.Properties())
+                if (Trung(p.Name, ten))
+                    return p.Value == null || p.Value.Type == JTokenType.Null ? null : p.Value;
+            return null;
+        }
+
+        /// <summary>Giá trị đơn dưới dạng chuỗi; null nếu chỗ này lại là mảng/đối tượng (khai sai hình dạng).</summary>
+        static string ChuoiDon(JToken v) => v is JValue ? v.ToString() : null;
+
+        static string ChuoiCua(JObject o, string ten) => ChuoiDon(Lay(o, ten));
+
+        static JArray MangCua(JObject o, string ten) => Lay(o, ten) as JArray;
+
+        static int SoNguyenCua(JObject o, string ten, int macDinh)
+        {
+            var t = Lay(o, ten);
+            if (!(t is JValue)) return macDinh;
+            int v;
+            return int.TryParse(t.ToString(), out v) ? v : macDinh;
         }
 
         /// <summary>Tra cứu dựng sẵn một lần cho cả lượt soát.</summary>
@@ -405,14 +521,14 @@ namespace Ctxd.Config
             {
                 VisualIds = input.KnownVisualIds;
                 StageFiles = input.KnownStageFiles;
-                var lib = input.Formations;
-                if (lib == null || lib.Formations == null) return;
-                foreach (var f in lib.Formations)
-                    if (f != null && !string.IsNullOrEmpty(f.Id) && FormationIds.Add(f.Id))
-                        FormationIdList.Add(f.Id);
+                var arr = Lay(input.Formations, "Formations") as JArray;
+                if (arr == null) return;
+                foreach (var t in arr)
+                {
+                    string id = ChuoiCua(t as JObject, "Id");
+                    if (!string.IsNullOrEmpty(id) && FormationIds.Add(id)) FormationIdList.Add(id);
+                }
             }
         }
     }
 }
-
-#endif

@@ -66,13 +66,20 @@ namespace Ctxd.Config
             return bestD <= limit ? best : null;
         }
 
-        /// <summary>Khoảng cách chỉnh sửa Levenshtein — hai hàng đệm, không dựng cả ma trận.</summary>
+        /// <summary>
+        /// Khoảng cách chỉnh sửa Damerau-Levenshtein (biến thể OSA) — ba hàng đệm, không dựng cả ma trận.
+        /// <para>ĐẢO CHỖ hai chữ cái liền nhau tính là MỘT bước, vì đó là kiểu gõ nhầm phổ biến nhất
+        /// của con người: hai ngón tay đặt xuống sai thứ tự. Levenshtein trần đếm nó thành hai bước,
+        /// mà với tên trường ngắn thì hai bước đã vượt ngưỡng — hoá ra gợi ý câm lặng đúng vào lúc
+        /// cần nó nhất ("Scpoe" mà không đoán ra "Scope" thì bảng gợi ý coi như vô dụng).</para>
+        /// </summary>
         private static int Distance(string a, string b)
         {
             if (a == b) return 0;
             if (a.Length == 0) return b.Length;
             if (b.Length == 0) return a.Length;
 
+            var prev2 = new int[b.Length + 1];   // hàng i-2, chỉ dùng cho nước đảo chỗ
             var prev = new int[b.Length + 1];
             var cur = new int[b.Length + 1];
             for (int j = 0; j <= b.Length; j++) prev[j] = j;
@@ -83,9 +90,12 @@ namespace Ctxd.Config
                 for (int j = 1; j <= b.Length; j++)
                 {
                     int cost = a[i - 1] == b[j - 1] ? 0 : 1;
-                    cur[j] = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+                    int v = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+                    if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
+                        v = Math.Min(v, prev2[j - 2] + 1);
+                    cur[j] = v;
                 }
-                var t = prev; prev = cur; cur = t;
+                var t = prev2; prev2 = prev; prev = cur; cur = t;
             }
             return prev[b.Length];
         }
