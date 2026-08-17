@@ -276,5 +276,30 @@ namespace Ctxd.Tests
             ("stage",     typeof(Ctxd.Battle.Sim.Net.StageInfo)),
             ("scenario",  typeof(Ctxd.Server.ScenarioDto)),
         };
+
+        // ── ConfigDocGen: xuất bảng mô tả ra tài liệu tra cứu docs/config-reference.md ──
+
+        [Fact]
+        public void Tai_Lieu_Sinh_Ra_Co_Du_Moi_Bang_Va_Moi_Truong()
+        {
+            var md = ConfigDocGen.ToMarkdown();
+
+            Assert.False(string.IsNullOrWhiteSpace(md));
+            foreach (var t in ConfigSchema.All)
+            {
+                Assert.Contains(t.Name, md);
+                foreach (var f in t.Fields)
+                    Assert.Contains("`" + f.Name + "`", md);
+            }
+        }
+
+        [Fact]
+        public void Tai_Lieu_Liet_Ke_Gia_Tri_Hop_Le_Cua_Enum()
+        {
+            var md = ConfigDocGen.ToMarkdown();
+            Assert.Contains("ThuongBinh", md);
+            Assert.Contains("CanhCung", md);
+            Assert.Contains("EnemyActive", md);
+        }
     }
 }

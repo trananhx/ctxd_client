@@ -246,6 +246,9 @@ dotnet run --project Server/CtxdServer.csproj -c Release -- genformations
 
 ## Tham chiếu
 
+- **Tra cứu TẤT CẢ trường config** (không riêng đội hình — cả tướng, chiến pháp, màn chơi…):
+  **[config-reference.md](config-reference.md)**. Tài liệu này dạy CÁCH LÀM có ví dụ; file kia
+  là bảng tra CHÍNH XÁC từng trường, sinh tự động nên luôn khớp mã nguồn.
 - Bản thiết kế đầy đủ (có phần bối cảnh và bộ công cụ Unity **chưa làm**):
   `docs/superpowers/specs/2026-08-16-config-workbench-design.md`
 - Mã nguồn đọc file: `Server/FormationLoader.cs` · nối vào tướng: `Server/ScenarioLoader.cs`

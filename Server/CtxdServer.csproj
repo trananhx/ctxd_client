@@ -14,5 +14,7 @@
   <ItemGroup>
     <!-- Server/*.cs are auto-included by the SDK. Add the shared, UnityEngine-free simulation source. -->
     <Compile Include="..\Assets\Ctxd\Battle\Sim\**\*.cs" />
+    <!-- Bảng mô tả config (ConfigSchema/ConfigDocGen/…) — Program.cs gọi ConfigDocGen ở mode "gendocs". -->
+    <Compile Include="..\Assets\Ctxd\Config\**\*.cs" />
   </ItemGroup>
 </Project>

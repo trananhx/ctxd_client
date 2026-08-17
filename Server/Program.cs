@@ -14,6 +14,7 @@ namespace Ctxd.Server
     ///   selftest           — offline round-trip + in-process session smoke (no socket). Exit 0 = OK.
     ///   client             — connect to a running server and drive a scripted battle (manual e2e check).
     ///   genformations      — sinh lại 4 preset vào data/formations.json (ĐÈ bản cùng Id, có .bak).
+    ///   gendocs            — sinh docs/config-reference.md từ ConfigSchema (bảng mô tả 106 trường).
     /// </summary>
     public static class Program
     {
@@ -25,8 +26,44 @@ namespace Ctxd.Server
                 case "selftest":     return SelfTest();
                 case "client":       return TestClient();
                 case "genformations": return GenFormations();
+                case "gendocs":      return GenDocs();
                 default:             new TcpServer().Run(); return 0;
             }
+        }
+
+        /// <summary>
+        /// Sinh docs/config-reference.md từ bảng mô tả <see cref="Ctxd.Config.ConfigSchema"/> — tài liệu
+        /// tra cứu cho người KHÔNG BIẾT LẬP TRÌNH được bàn giao repo để config game. Ghi đè toàn bộ file
+        /// mỗi lần chạy (đây là nội dung SINH TỰ ĐỘNG, không có phần người dùng tự viết cần giữ lại).
+        /// </summary>
+        private static int GenDocs()
+        {
+            string docsDir = ResolveDocsDir();
+            string outPath = Path.Combine(docsDir, "config-reference.md");
+
+            string md = Ctxd.Config.ConfigDocGen.ToMarkdown();
+            File.WriteAllText(outPath, md);
+            Console.WriteLine($"[server] đã ghi tài liệu tra cứu config → '{outPath}'.");
+            return 0;
+        }
+
+        /// <summary>Tìm thư mục docs/ ở GỐC REPO — cùng khuôn mẫu với <c>ScenarioLoader.ResolveDataDir</c>:
+        /// đi ngược từ thư mục chạy exe (sâu khác nhau giữa build Debug/Release) tới khi gặp một thư mục
+        /// vừa có "docs" vừa có "Server" ngay cạnh nhau (dấu hiệu chắc chắn đây là gốc repo, không phải
+        /// đi lùi một số cấp cố định — số cấp đó đổi tuỳ cấu hình build).</summary>
+        private static string ResolveDocsDir()
+        {
+            var d = new DirectoryInfo(AppContext.BaseDirectory);
+            for (int i = 0; i < 8 && d != null; i++, d = d.Parent)
+            {
+                string candidate = Path.Combine(d.FullName, "docs");
+                if (Directory.Exists(candidate) && Directory.Exists(Path.Combine(d.FullName, "Server")))
+                    return candidate;
+            }
+            // Không tìm thấy (hiếm — thường chỉ khi chạy tách rời repo): dựng ngay cạnh exe, còn hơn ném lỗi.
+            string fallback = Path.Combine(AppContext.BaseDirectory, "docs");
+            Directory.CreateDirectory(fallback);
+            return fallback;
         }
 
         /// <summary>
