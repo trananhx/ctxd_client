@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    BỘ KIỂM BIÊN DỊCH cho mã Unity Editor — KHÔNG cần mở Unity.
+
+    Vì sao có file này: mã trong Assets/Ctxd/Editor/ dùng UnityEngine/UnityEditor nên `dotnet test`
+    không thấy được, và cách duy nhất để biết nó có biên dịch nổi không là mở Unity bấm refresh.
+    Khi cầu điều khiển Unity không dùng được (hoặc chạy tự động ban đêm), ta MÙ HOÀN TOÀN.
+
+    File này tham chiếu THẲNG các DLL do chính Unity cài ra, nên `dotnet build` bắt được lỗi cú
+    pháp / sai tên API / thiếu using y như Unity — chỉ khác là chạy trong vài giây, không cần ai bấm.
+
+    Danh sách DLL lấy theo đúng cách Unity tự làm: xem `Assembly-CSharp-Editor.csproj` do Unity
+    sinh ra, nó tham chiếu MỌI .dll trong `Editor/Data/Managed/UnityEngine/` (318 cái). Lưu ý
+    UnityEngine.dll/UnityEditor.dll THẬT nằm trong thư mục con đó, không phải ở `Managed/` —
+    hai file cùng tên ở `Managed/` chỉ là lớp chuyển tiếp và dùng chúng sẽ ra CS0433/CS1069.
+
+    KHÔNG sinh ra sản phẩm nào để dùng: đây thuần tuý là lưới an toàn lúc phát triển.
+    Chạy:  dotnet build Tools/EditorCompileCheck/EditorCompileCheck.csproj
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>EditorCompileCheck</AssemblyName>
+    <RootNamespace>Ctxd.CompileCheck</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- DLL của Unity sinh nhiều cảnh báo vô hại; chỉ quan tâm LỖI. -->
+    <NoWarn>$(NoWarn);CS0618;CS0612;CS1701;CS1702;CS0436</NoWarn>
+    <UnityDlls>C:\Program Files\Unity\Hub\Editor\6000.2.8f1\Editor\Data\Managed\UnityEngine</UnityDlls>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Mã Unity cần kiểm (thứ mà dotnet test KHÔNG thấy được) -->
+    <Compile Include="..\..\Assets\Ctxd\Editor\Workbench\**\*.cs" />
+    <!-- Lớp thuần C# mà mã Editor gọi tới — phải có mặt để phân giải kiểu -->
+    <Compile Include="..\..\Assets\Ctxd\Config\**\*.cs" />
+    <Compile Include="..\..\Assets\Ctxd\Battle\Sim\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>..\..\Library\PackageCache\com.unity.nuget.newtonsoft-json@4dfd81071c64\Runtime\Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="NapDllUnity" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <DllUnity Include="$(UnityDlls)\*.dll" />
+      <ReferencePath Include="@(DllUnity)" />
+    </ItemGroup>
+    <Message Importance="normal" Text="[kiểm biên dịch] nạp @(DllUnity->Count()) DLL Unity" />
+  </Target>
+
+</Project>

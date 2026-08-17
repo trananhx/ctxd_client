@@ -46,9 +46,15 @@ namespace Ctxd.Config
             sc.Add(new FieldSpec { Name = "Terrain", Kind = FieldKind.Enum, Allowed = Terrains,
                 EnumType = typeof(Terrain), Default = "Plain",
                 Desc = "Địa hình THẬT của trận: \"Plain\" đồng bằng · \"Mountain\" vùng núi · \"Forest\" đất rừng · " +
-                       "\"Water\" sông nước · \"City\" thành trì · \"Pass\" quan ải. Địa hình kích hoạt thiên phú " +
-                       "TerrainBonus của tướng và các biến thể chiến pháp gắn TerrainTag. Gõ sai tên thì server " +
-                       "lặng lẽ đánh ở Plain." });
+                       "\"Water\" sông nước · \"City\" thành trì · \"Pass\" quan ải. Gõ sai tên thì server lặng lẽ " +
+                       "đánh ở Plain.\n\n" +
+                       "**Địa hình TỰ NÓ KHÔNG LÀM GÌ CẢ — nó chỉ là cái công tắc.** Đổi từ \"Plain\" sang " +
+                       "\"Mountain\" mà không tướng nào khai `TerrainBonus`, không chiến pháp nào gắn `TerrainTag`, " +
+                       "và `EnableCityTower` không bật, thì trận đánh diễn ra GIỐNG HỆT tới từng con số — chỉ đổi " +
+                       "mỗi chữ hiện trên màn hình. Đây là chỗ hiểu nhầm tốn thời gian nhất: người config đổi địa " +
+                       "hình rồi ngồi chờ trận khác đi mà không có gì khác. Muốn địa hình có sức nặng thì phải khai " +
+                       "một trong ba thứ trên. (Có bài test ghim lại sự thật này: " +
+                       "`Doi_Dia_Hinh_Ma_Khong_Tuong_Nao_Khai_Thien_Phu_Thi_Tran_Danh_Y_HET_Nhau`.)" });
             sc.Add(new FieldSpec { Name = "Seed", Kind = FieldKind.Int, Default = "20260630",
                 Desc = "Hạt giống ngẫu nhiên. Cùng một hạt giống với cùng một đội hình thì trận đánh diễn ra GIỐNG " +
                        "HỆT NHAU tới từng con số — rất tiện để dựng lại đúng một tình huống khi đi soát lỗi. " +

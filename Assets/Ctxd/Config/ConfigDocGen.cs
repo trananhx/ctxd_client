@@ -68,6 +68,14 @@ namespace Ctxd.Config
             sb.AppendLine("đội hình từ đầu, có ví dụ chạy được và danh sách bẫy, xem");
             sb.AppendLine("**[hướng dẫn xếp đội hình](formations-guide.md)** trước — quay lại đây để tra một trường cụ thể.");
             sb.AppendLine();
+            sb.AppendLine("> **Không muốn gõ JSON?** Mở dự án bằng Unity rồi vào menu **`CTXD` ▸ `Bàn Công Cụ`** —");
+            sb.AppendLine("> một cửa sổ 4 tab sửa được mọi thứ dưới đây bằng chuột, kèm nút soát lỗi bấm là nhảy");
+            sb.AppendLine("> tới đúng chỗ sai. Hướng dẫn cho người không biết lập trình:");
+            sb.AppendLine("> **[Mở bàn công cụ](formations-guide.md#mở-bàn-công-cụ--cách-dễ-nhất-không-phải-gõ-json)**.");
+            sb.AppendLine("> Ba lệnh dòng lệnh dùng được mà **không cần Unity**: `validate` (soát lỗi toàn bộ dữ liệu,");
+            sb.AppendLine("> thoát mã 1 nếu có lỗi) · `gendocs` (sinh lại chính file này) · `genformations` (sinh lại");
+            sb.AppendLine("> 4 đội hình dựng sẵn).");
+            sb.AppendLine();
             sb.AppendLine("## Mục lục");
             sb.AppendLine();
             foreach (var t in ConfigSchema.All)

@@ -232,7 +232,7 @@ namespace Ctxd.Config
 
             // Luật riêng theo LOẠI. Đặt ở đây (chứ không ở vòng lặp file) để phó tướng và tướng
             // trong kịch bản cũng được soát y như tướng ở roster.
-            if (Trung(spec.Id, "general")) LuatRiengTuong(obj, file, path, issues);
+            if (Trung(spec.Id, "general")) LuatRiengTuong(obj, file, path, known, issues);
             else if (Trung(spec.Id, "formation")) LuatRiengDoiHinh(obj, file, path, issues);
 
             // SAU CÙNG, xem ghi chú trong hàm: luật chung nhường lời cho luật riêng.
@@ -461,7 +461,67 @@ namespace Ctxd.Config
 
         // ── Luật riêng của từng loại đối tượng ───────────────────────────────────
 
-        static void LuatRiengTuong(JObject g, string file, string path, List<ConfigIssue> issues)
+        /// <summary>
+        /// Tầng NGOẠI HÌNH khai trên tướng, khi tướng dùng đội hình thư viện. Chia đúng hai mức mà
+        /// trận thật đo được (xem <c>EndToEndFxTests</c>):
+        ///
+        /// <list type="number">
+        ///   <item><b>Luôn mất:</b> bộ ba <c>LastRowMiddle*</c>. Khối mã áp chúng chỉ nằm trên đường
+        ///         cũ (<c>FormationBuilder.Uniform</c>); <c>FromCells</c> không đi qua đó bao giờ.</item>
+        ///   <item><b>Mất tuỳ ô:</b> <c>VisualId</c> · <c>UnitScale</c> · <c>SpriteCols</c> ·
+        ///         <c>SpriteRows</c>. Ô đè lên tướng, nên chỉ khi MỌI ô đều tự khai thì giá trị trên
+        ///         tướng mới thành vô hình. Còn một ô để trống là nó vẫn hiện ở đó → im lặng.</item>
+        /// </list>
+        ///
+        /// <para>Ranh giới ấy là toàn bộ giá trị của luật này. Kêu thiếu thì người dùng ngồi soi vì
+        /// sao ngoại hình không đổi; kêu thừa thì họ tắt bộ soát lỗi đi và mất luôn cả tiếng kêu đúng.</para>
+        /// </summary>
+        static void LuatFxBiDoiHinhNuot(JObject g, string file, string path, Known known, List<ConfigIssue> issues)
+        {
+            // ── Mức 1: luôn mất, không cần biết đội hình nào ────────────────────────
+            foreach (string ten in new[] { "LastRowMiddleSingle", "LastRowMiddleVisualId", "LastRowMiddleScale" })
+            {
+                if (!CoKhaiThat(g, ten)) continue;
+                Them(issues, IssueLevel.Warning, file, Noi(path, ten),
+                     $"khai cả FormationId lẫn {ten} — đội hình thư viện KHÔNG có khái niệm \"nhóm giữa hàng " +
+                     "cuối\", nên trường này bị bỏ hoàn toàn và trên sân không có gì đổi. Muốn một ô to hơn " +
+                     "thì mở tab Xếp Đội Hình, chọn đúng ô ấy rồi khai Scale / SpriteCols / SpriteRows ngay trên nó.");
+            }
+
+            // ── Mức 2: mất hay không là tuỳ ô ───────────────────────────────────────
+            // Không biết thư viện (bỏ qua kiểm) hay Id trỏ vào chỗ không có → im lặng: chỗ khác đã kêu rồi.
+            if (known?.MoiODeuKhai == null) return;
+            string idDoiHinh = ChuoiCua(g, "FormationId");
+            if (!known.MoiODeuKhai.TryGetValue(idDoiHinh, out var deuKhai) || deuKhai.Count == 0) return;
+
+            foreach (var cap in Known.TruongTuongUngCuaO)
+            {
+                if (!deuKhai.Contains(cap.Value)) continue;   // còn ô để trống → giá trị của tướng vẫn dùng được
+                if (!CoKhaiThat(g, cap.Key)) continue;
+                Them(issues, IssueLevel.Warning, file, Noi(path, cap.Key),
+                     $"khai {cap.Key} nhưng MỌI ô của đội hình '{idDoiHinh}' đều tự khai {cap.Value} — ô đè lên " +
+                     "tướng, nên giá trị này không hiện ra ở đâu cả. Sửa thẳng trên các ô trong tab Xếp Đội Hình, " +
+                     $"hoặc xoá {cap.Value} khỏi ô nào muốn theo tướng.");
+            }
+        }
+
+        /// <summary>Có khai THẬT hay không: <c>0</c>, chuỗi rỗng và <c>false</c> đều là "để mặc định",
+        /// kêu chúng là kêu oan vì chúng vốn đã chẳng làm gì.</summary>
+        static bool CoKhaiThat(JObject g, string ten)
+        {
+            var v = Lay(g, ten);
+            if (v == null || v.Type == JTokenType.Null) return false;
+            switch (v.Type)
+            {
+                case JTokenType.String: return !string.IsNullOrEmpty(v.ToString());
+                case JTokenType.Boolean: return v.Value<bool>();
+                case JTokenType.Integer:
+                case JTokenType.Float: return v.Value<double>() > 0;
+                default: return true;
+            }
+        }
+
+        static void LuatRiengTuong(JObject g, string file, string path, Known known, List<ConfigIssue> issues)
         {
             bool coDoiHinh = !string.IsNullOrEmpty(ChuoiCua(g, "FormationId"));
             var formation = MangCua(g, "Formation");
@@ -483,6 +543,8 @@ namespace Ctxd.Config
                 if (formation != null && formation.Count > 0)
                     Them(issues, IssueLevel.Warning, file, Noi(path, "Formation"),
                          "khai cả FormationId lẫn Formation — đội hình thư viện thắng, Formation bị bỏ qua.");
+
+                LuatFxBiDoiHinhNuot(g, file, path, known, issues);
                 return;   // có FormationId thì Rows cũng bị bỏ qua nốt — xét tiếp là kêu thừa
             }
 
@@ -642,6 +704,26 @@ namespace Ctxd.Config
             /// sắp trước thì cùng một lỗi có thể ra hai gợi ý khác nhau ở hai lần chạy.</summary>
             public readonly List<string> VisualIdList, StageFileList;
 
+            /// <summary>Với mỗi đội hình: những trường mà <b>MỌI ô</b> đều tự khai.
+            ///
+            /// <para>Dùng để biết khi nào giá trị khai trên TƯỚNG chắc chắn không bao giờ hiện ra.
+            /// Luật thật nằm ở <c>FormationBuilder.NewCellGroup</c>: áp style của tướng trước, rồi để
+            /// ô đè lên — nên ô thắng tướng, xét theo TỪNG TRƯỜNG. Chỉ khi mọi ô đều khai thì giá trị
+            /// của tướng mới thành vô hình hoàn toàn; còn một ô để trống là nó vẫn có tác dụng ở đó,
+            /// và kêu lúc ấy là kêu oan.</para></summary>
+            public readonly Dictionary<string, HashSet<string>> MoiODeuKhai;
+
+            /// <summary>Trường trên TƯỚNG → trường tương ứng trên Ô. Tên hai bên KHÔNG giống nhau
+            /// (<c>UnitScale</c> ↔ <c>Scale</c>), nên phải khai tay chứ không suy được.</summary>
+            public static readonly Dictionary<string, string> TruongTuongUngCuaO =
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["VisualId"] = "VisualId",
+                    ["UnitScale"] = "Scale",
+                    ["SpriteCols"] = "SpriteCols",
+                    ["SpriteRows"] = "SpriteRows",
+                };
+
             public Known(ValidationInput input)
             {
                 VisualIds = input.KnownVisualIds;
@@ -653,13 +735,47 @@ namespace Ctxd.Config
 
                 FormationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 FormationIdList = new List<string>();
+                MoiODeuKhai = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
                 var arr = Lay(input.Formations, "Formations") as JArray;
                 if (arr == null) return;
                 foreach (var t in arr)
                 {
-                    string id = ChuoiCua(t as JObject, "Id");
-                    if (!string.IsNullOrEmpty(id) && FormationIds.Add(id)) FormationIdList.Add(id);
+                    var f = t as JObject;
+                    string id = ChuoiCua(f, "Id");
+                    if (string.IsNullOrEmpty(id) || !FormationIds.Add(id)) continue;
+                    FormationIdList.Add(id);
+                    MoiODeuKhai[id] = TruongMoiODeuKhai(f);
                 }
+            }
+
+            /// <summary>Giao của các tập trường có mặt trên từng ô. Đội hình không có ô nào → tập
+            /// RỖNG (không phải "mọi trường"): lúc ấy chẳng ô nào đè được gì cả.</summary>
+            static HashSet<string> TruongMoiODeuKhai(JObject f)
+            {
+                var ket = new HashSet<string>(StringComparer.Ordinal);
+                var cells = Lay(f, "Cells") as JArray;
+                if (cells == null || cells.Count == 0) return ket;
+
+                bool dau = true;
+                foreach (var c in cells)
+                {
+                    var o = c as JObject;
+                    var cua_o = new HashSet<string>(StringComparer.Ordinal);
+                    if (o != null)
+                        foreach (var ten in TruongTuongUngCuaO.Values)
+                        {
+                            var v = Lay(o, ten);
+                            // Khai 0 / rỗng KHÔNG tính là đè: NewCellGroup chỉ đè khi > 0 hoặc chuỗi khác rỗng.
+                            if (v == null || v.Type == JTokenType.Null) continue;
+                            if (v.Type == JTokenType.String) { if (!string.IsNullOrEmpty(v.ToString())) cua_o.Add(ten); }
+                            else if (v.Type == JTokenType.Integer || v.Type == JTokenType.Float)
+                            { if (v.Value<double>() > 0) cua_o.Add(ten); }
+                        }
+                    if (dau) { ket.UnionWith(cua_o); dau = false; }
+                    else ket.IntersectWith(cua_o);
+                    if (ket.Count == 0) break;
+                }
+                return ket;
             }
         }
     }

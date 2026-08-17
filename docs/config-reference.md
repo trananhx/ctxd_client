@@ -11,6 +11,14 @@ Tài liệu này là **bảng tra cứu từng trường** — đầy đủ như
 đội hình từ đầu, có ví dụ chạy được và danh sách bẫy, xem
 **[hướng dẫn xếp đội hình](formations-guide.md)** trước — quay lại đây để tra một trường cụ thể.
 
+> **Không muốn gõ JSON?** Mở dự án bằng Unity rồi vào menu **`CTXD` ▸ `Bàn Công Cụ`** —
+> một cửa sổ 4 tab sửa được mọi thứ dưới đây bằng chuột, kèm nút soát lỗi bấm là nhảy
+> tới đúng chỗ sai. Hướng dẫn cho người không biết lập trình:
+> **[Mở bàn công cụ](formations-guide.md#mở-bàn-công-cụ--cách-dễ-nhất-không-phải-gõ-json)**.
+> Ba lệnh dòng lệnh dùng được mà **không cần Unity**: `validate` (soát lỗi toàn bộ dữ liệu,
+> thoát mã 1 nếu có lỗi) · `gendocs` (sinh lại chính file này) · `genformations` (sinh lại
+> 4 đội hình dựng sẵn).
+
 ## Mục lục
 
 - [Đội hình](#đội-hình) — `formations.json`
@@ -165,7 +173,7 @@ Tài liệu này là **bảng tra cứu từng trường** — đầy đủ như
 
 | Trường | Kiểu | Mặc định | Giá trị hợp lệ | Ý nghĩa |
 |---|---|---|---|---|
-| `Terrain` | chọn | Plain | `Plain` · `Mountain` · `Forest` · `Water` · `City` · `Pass` | Địa hình THẬT của trận: "Plain" đồng bằng · "Mountain" vùng núi · "Forest" đất rừng · "Water" sông nước · "City" thành trì · "Pass" quan ải. Địa hình kích hoạt thiên phú TerrainBonus của tướng và các biến thể chiến pháp gắn TerrainTag. Gõ sai tên thì server lặng lẽ đánh ở Plain. |
+| `Terrain` | chọn | Plain | `Plain` · `Mountain` · `Forest` · `Water` · `City` · `Pass` | Địa hình THẬT của trận: "Plain" đồng bằng · "Mountain" vùng núi · "Forest" đất rừng · "Water" sông nước · "City" thành trì · "Pass" quan ải. Gõ sai tên thì server lặng lẽ đánh ở Plain.  **Địa hình TỰ NÓ KHÔNG LÀM GÌ CẢ — nó chỉ là cái công tắc.** Đổi từ "Plain" sang "Mountain" mà không tướng nào khai `TerrainBonus`, không chiến pháp nào gắn `TerrainTag`, và `EnableCityTower` không bật, thì trận đánh diễn ra GIỐNG HỆT tới từng con số — chỉ đổi mỗi chữ hiện trên màn hình. Đây là chỗ hiểu nhầm tốn thời gian nhất: người config đổi địa hình rồi ngồi chờ trận khác đi mà không có gì khác. Muốn địa hình có sức nặng thì phải khai một trong ba thứ trên. (Có bài test ghim lại sự thật này: `Doi_Dia_Hinh_Ma_Khong_Tuong_Nao_Khai_Thien_Phu_Thi_Tran_Danh_Y_HET_Nhau`.) |
 | `Seed` | số nguyên | 20260630 |  | Hạt giống ngẫu nhiên. Cùng một hạt giống với cùng một đội hình thì trận đánh diễn ra GIỐNG HỆT NHAU tới từng con số — rất tiện để dựng lại đúng một tình huống khi đi soát lỗi. Muốn mỗi lần đánh mỗi khác thì đổi số này. |
 | `OffenseNation` | chữ | Thục |  | Tên phe CÔNG hiện trong trận, vd "Thục". Chỉ là nhãn hiển thị, không đổi một con số nào. |
 | `DefenseNation` | chữ | Ngụy |  | Tên phe THỦ hiện trong trận, vd "Ngụy". Cũng chỉ là nhãn hiển thị. |

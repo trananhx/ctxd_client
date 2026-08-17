@@ -17,6 +17,81 @@ mới là ăn ngay. **Không cần khởi động lại server.**
 
 ---
 
+## Mở bàn công cụ — cách dễ nhất, không phải gõ JSON
+
+Cả tài liệu này nói về việc sửa file JSON bằng tay. **Có một cách khác không phải gõ JSON:**
+
+1. Mở dự án bằng **Unity**.
+2. Trên thanh menu trên cùng, bấm **`CTXD` ▸ `Bàn Công Cụ`**.
+3. Một cửa sổ hiện ra. Màn hình đầu tiên là **trang chào** với **bốn ô lớn** — bấm một ô để
+   vào việc. Bấm **`Trang chào`** ở góc trên trái để quay lại bất cứ lúc nào.
+
+Cửa sổ sửa thẳng vào `Server/data/`, cùng những file mô tả trong tài liệu này. Không có
+"nhập/xuất" gì cả: bấm **Lưu** là file ngoài đĩa đổi ngay, và **bản cũ luôn được giữ lại**
+thành một file `.bak` nằm cạnh nó.
+
+### Bốn tab làm gì
+
+| Tab | Làm gì | Đụng vào file |
+|---|---|---|
+| **1. Đội hình** | **Kéo thả ô quân bằng chuột** trên một cái sân có kẻ lưới, thay cho việc gõ toạ độ `X`/`Y`. Công tắc *Thế chờ ⇄ Thế chiến* để xếp riêng hai chỗ đứng; nút *Đối xứng ngang*, *Dàn đều*, *Hoàn tác* | `formations.json` |
+| **2. Tướng & Chiến pháp** | Sửa chỉ số tướng bằng form (mỗi ô có chú giải tiếng Việt khi rê chuột), và **soạn chiến pháp**: mỗi bước là *chọn ai → điều kiện → làm gì*, có câu tóm tắt tiếng Việt ngay dưới | `roster.json`, `stage_*.json` |
+| **3. Màn chơi & Địa hình** | Thêm/sửa màn chơi và xếp quân hai phe. **Tạo màn mới sinh đủ cả hai chỗ** — thẻ màn trong `stages.json` *và* file kịch bản `<Id>.json` (làm tay hay quên vế thứ hai) | `stages.json`, `<Id>.json` |
+| **4. FX & Ngoại hình** | Tra kho hình lính và kho hiệu ứng: **mã nào có thật**, **mã này đang được dùng ở đâu**, và gán nhanh mã hình cho một tướng | `roster.json`, `stage_*.json` |
+
+### Ba nút phải biết
+
+- **`Soát lỗi`** (góc trên phải) — rà **toàn bộ** `Server/data/` và liệt kê mọi chỗ sai kèm
+  gợi ý sửa, ở khay dưới đáy cửa sổ. **Bấm một dòng trong khay là nhảy thẳng tới chỗ sai:**
+  đúng tab, đúng bản ghi, và ô nhập sai được **tô khung vàng**.
+- **`Lưu`** — ghi ra đĩa phần chưa lưu của tab đang mở (ở trang chào thì ghi mọi tab còn dở).
+  Nếu có **hai tab đang sửa dở cùng một file** — hay gặp nhất là tab **Tướng** và tab **FX** cùng
+  mở `roster.json` — thì nó **không ghi gì cả** và nói rõ hai tab nào. Đó không phải lỗi vặt: mỗi
+  tab đang giữ một bản riêng của file ấy, bản này không có sửa đổi của bản kia, nên ghi cả hai là
+  bản sau xoá sạch bản trước. Cách làm: lưu một bên trước, sang bên kia bấm **`Nạp lại từ đĩa`**
+  rồi làm lại phần của nó.
+- **`● chưa lưu`** — chấm cam trên thanh trên cùng, sáng khi **bất kỳ** tab nào còn việc chưa
+  ghi ra đĩa. Trang chào chỉ rõ **tab nào** đang dở.
+
+**Phím tắt:** `Ctrl+S` lưu · `Ctrl+Z` hoàn tác · `Delete` xoá ô đang chọn (tab Đội hình).
+
+Đóng cửa sổ lúc còn `● chưa lưu` thì Unity **hỏi lại** chứ không lặng lẽ vứt.
+
+### Ba lệnh dòng lệnh — dùng được mà KHÔNG cần mở Unity
+
+Ba lệnh này làm việc thẳng trên file, hữu ích khi không muốn khởi động Unity hoặc khi muốn
+gắn vào một quy trình tự động:
+
+| Lệnh | Làm gì |
+|---|---|
+| `dotnet run --project Server/CtxdServer.csproj -c Release -- validate` | **Soát lỗi toàn bộ** `Server/data/`, in từng chỗ sai kèm gợi ý sửa. **Thoát mã `1` nếu có LỖI**, `0` nếu sạch hoặc chỉ có cảnh báo. Chi tiết: [mục 4.1](#41-lệnh-validate--bắt-máy-dò-hộ-không-cần-vào-trận) |
+| `dotnet run --project Server/CtxdServer.csproj -c Release -- gendocs` | **Sinh lại `docs/config-reference.md`** từ bảng mô tả trong mã nguồn. Chạy sau mỗi lần sửa mô tả một trường — có test ép tài liệu phải khớp mã nguồn |
+| `dotnet run --project Server/CtxdServer.csproj -c Release -- genformations` | **Sinh lại 4 đội hình dựng sẵn**, giữ nguyên đội hình bạn tự soạn, sao lưu `.bak` trước khi ghi. Chi tiết: [mục 6](#6-lệnh-genformations--sinh-lại-4-đội-hình-dựng-sẵn) |
+
+### Hạn chế đã biết của bàn công cụ
+
+Ghi thẳng ra đây để không ai mất công đi truy — **không cái nào làm hỏng dữ liệu**, nhưng
+không biết trước thì dễ hoảng:
+
+1. **`roster.json` sẽ ĐỔI ĐỊNH DẠNG ở lần bấm Lưu đầu tiên** — từ khoảng **77 dòng thành
+   ~152 dòng**. Công cụ dựng lại file từ cây JSON nên nó xếp theo lối chung của mình.
+   **Nội dung không đổi một chữ** (có test khoá), chỉ là hình thức file trông khác đi, và
+   `git diff` lần ấy sẽ rất dài. Bản cũ nằm ở `roster.json.bak` cạnh đó.
+2. **Xoá một màn chơi KHÔNG xoá file `<Id>.json`.** Thẻ màn biến khỏi `stages.json`, nhưng
+   file kịch bản vẫn nằm nguyên trên đĩa. Tương tự, **đổi `Id` của màn thì sinh ra file mới**
+   và file cũ **ở lại**. Cố ý: xoá file thật là việc không hoàn tác được, còn một file thừa
+   nằm đó thì vô hại. Muốn sạch thì tự xoá tay.
+3. **Tướng dùng đội hình thư viện thì KHÔNG dùng được phó tướng** — khai cả `FormationId`
+   lẫn `Deputy` thì phó tướng bị bỏ qua. Đây là hạn chế của *game*, không phải của công cụ;
+   xem đầy đủ ở [mục 5](#5-hạn-chế-đã-biết). Bộ soát lỗi sẽ cảnh báo.
+4. **Ngăn xếp hoàn tác KHÔNG sống qua lần Unity biên dịch lại mã.** Sửa một dòng C# (hay chỉ
+   cần Unity nhập lại asset) là `Ctrl+Z` mất hết bước. **Dữ liệu đang sửa dở thì KHÔNG mất** —
+   nó được gói lại và khôi phục, kèm một dòng báo. Chỉ riêng lịch sử lùi là đứt.
+5. **Chỉ tab Đội hình có `Ctrl+Z`.** Ba tab kia chưa có ngăn xếp hoàn tác — bấm `Ctrl+Z` ở
+   đó sẽ hiện một dòng nói vậy. Muốn bỏ hết thay đổi chưa lưu thì bấm **`Nạp lại từ đĩa`**.
+
+---
+
 ## 1. Ba điều dễ hiểu sai nhất
 
 Đọc kỹ ba mục này trước khi xếp ô đầu tiên. Không có ba mục này thì gần như chắc chắn
@@ -100,6 +175,22 @@ Muốn *giảm* chỉ số thì ghi số dương nhỏ hơn 1, ví dụ `0.9`.
 Bốn hệ số nhân lên chỉ số **gốc** của tướng, trước mọi hệ số khác (thiên phú địa hình,
 khắc chế binh chủng…).
 
+#### Đặt `Id` thế nào cho hợp lệ
+
+`Id` đội hình **không bao giờ thành tên file** (chỉ `Id` **màn chơi** mới thành `<Id>.json`),
+nên nó thoáng hơn bạn tưởng:
+
+- **Chữ có dấu được phép** — `"mũitên"` là `Id` hợp lệ. Nhưng `Name` mới là chỗ dành cho tên
+  đọc được (`"Mũi Tên"`), còn `Id` nên ngắn và dễ gõ vì bạn sẽ chép nó sang `roster.json`.
+- **Không được có khoảng trắng** — nó vô hình, gõ thừa một cái là hai `Id` trông y hệt nhau
+  mà máy coi là hai thứ khác nhau.
+- **Không được có** `" ' \ / : ; , . = # [ ] ( ) { } < > | ? *` — mấy dấu này làm hỏng đường
+  dẫn mà bộ soát lỗi in ra (`Formations[2](muiten).Cells[3]`), tức là báo lỗi xong bạn không
+  đọc ra nó đang nói về ô nào.
+
+Cửa sổ **CTXD → Bàn Công Cụ** chặn sẵn các luật trên khi bạn đổi `Id` và nói rõ lý do; sửa
+tay thẳng vào file thì không ai chặn, nên nhớ chạy `validate` sau đó.
+
 ### 2.2 Trường của một Ô (`Cells`)
 
 | Trường | Kiểu | Mặc định | Ý nghĩa |
@@ -133,6 +224,11 @@ Ghi chú thêm:
 ## 3. Thêm một đội hình mới trong 4 bước
 
 Ví dụ thật, chạy được: đội hình **Chữ V** cho Hoàng Trung.
+
+> **Không thích gõ tay?** Trong Unity: **CTXD → Bàn Công Cụ → tab Đội hình**, cột trái có
+> **`+ Thêm mới`** · **`Nhân bản`** · **`Xoá`**, và các ô thì kéo thả ngay trên sân. Nó sinh
+> `Id` chưa ai dùng, chặn `Id` trùng, và **hỏi lại kèm danh sách chỗ đang trỏ tới** trước khi
+> bạn xoá hay đổi `Id`. Bước 2 và 3 dưới đây (trỏ tướng, sửa `Rows`) thì vẫn phải làm tay.
 
 ### Bước 1 — mở `Server/data/formations.json`, thêm một mục vào `Formations`
 
@@ -201,6 +297,49 @@ server sẽ in `[server] nạp N đội hình từ '...formations.json'.` — n�
 Cách xem cảnh báo: chúng in ra **cửa sổ console của server**, ngay lúc vào trận. Mọi dòng
 đều bắt đầu bằng `[server] cảnh báo:`. Vào trận xong mà thấy đội hình lạ thì việc đầu tiên
 là cuộn console lên đọc.
+
+### 4.0 Hai điều làm mất nhiều thời gian nhất — không phải lỗi, mà là hiểu nhầm
+
+Hai chuyện dưới đây **không sai ở đâu cả**: file đúng, lưu được, soát lỗi im re, trận vẫn
+chạy. Chỉ là kết quả không giống điều bạn đinh ninh. Đó chính là lý do chúng tốn thời gian
+hơn mọi lỗi thật.
+
+#### Địa hình là cái CÔNG TẮC, không phải hiệu ứng
+
+Đổi `Terrain` từ `"Plain"` sang `"Mountain"` rồi chờ trận đánh khác đi — **sẽ không có gì
+khác đi**. Cùng hạt ngẫu nhiên, cùng đội hình, hai địa hình cho ra kết quả giống hệt **tới
+từng con số**. Đổi địa hình chỉ đổi mỗi chữ hiện trên màn hình.
+
+Địa hình chỉ có sức nặng khi có một trong ba thứ sau:
+
+| Khai ở đâu | Trường | Làm gì |
+|---|---|---|
+| Trên **tướng** | `TerrainBonus` | `{"Mountain": 0.5}` = tướng ấy đánh mạnh thêm 50% ở vùng núi |
+| Trên **chiến pháp** | `TerrainTag` (trong `Skill2Variants`) | Đổi hẳn sang một biến thể chiêu khác khi ở địa hình đó |
+| Trên **kịch bản** | `EnableCityTower` | Trụ tên công thành — và **chỉ chạy khi** `Terrain` = `"City"` |
+
+*(Có bài test ghim lại: đo bằng trận thật, không khai thiên phú thì đồng bằng và vùng núi
+đều còn 10527 quân; khai `{"Mountain": 0.5}` vào thì vùng núi tụt còn 9788.)*
+
+#### Ô THẮNG tướng — nhưng xét theo từng trường một
+
+Xếp một đội hình ở tab 1 rồi sang tab 4 gán mã hình cho tướng. Cái nào thắng? **Tuỳ từng
+trường**, và đây là bảng đầy đủ:
+
+| Bạn khai trên tướng | Ô có khai trường tương ứng | Ô để trống trường ấy |
+|---|---|---|
+| `VisualId` | ❌ mã của tướng bị bỏ | ✅ mã của tướng được dùng |
+| `UnitScale` (↔ `Scale` trên ô) | ❌ bị bỏ | ✅ được dùng |
+| `SpriteCols` / `SpriteRows` | ❌ bị bỏ | ✅ được dùng |
+| `LastRowMiddleSingle` · `LastRowMiddleVisualId` · `LastRowMiddleScale` | ❌ **LUÔN** bị bỏ | ❌ **LUÔN** bị bỏ |
+
+Bộ ba `LastRowMiddle*` mất **vô điều kiện** vì đội hình thư viện không có khái niệm "nhóm
+giữa hàng cuối" — quân đứng theo toạ độ bạn xếp, chứ không theo hàng-và-nhóm nữa. Muốn một
+ô to hơn hẳn thì mở tab **Xếp Đội Hình**, chọn đúng ô ấy, rồi khai `Scale` / `SpriteCols` /
+`SpriteRows` **ngay trên nó**.
+
+Bấm `Soát lỗi` sẽ kêu đúng những trường thật sự bị mất, và **im lặng** với những trường vẫn
+còn tác dụng.
 
 ### 4.1 Lệnh `validate` — bắt máy dò hộ, không cần vào trận
 
@@ -290,6 +429,8 @@ dotnet run --project Server/CtxdServer.csproj -c Release -- genformations
 
 ## Tham chiếu
 
+- **Sửa bằng chuột thay vì gõ JSON**: mục [Mở bàn công cụ](#mở-bàn-công-cụ--cách-dễ-nhất-không-phải-gõ-json)
+  — menu `CTXD ▸ Bàn Công Cụ` trong Unity.
 - **Tra cứu TẤT CẢ trường config** (không riêng đội hình — cả tướng, chiến pháp, màn chơi…):
   **[config-reference.md](config-reference.md)**. Tài liệu này dạy CÁCH LÀM có ví dụ; file kia
   là bảng tra CHÍNH XÁC từng trường, sinh tự động nên luôn khớp mã nguồn — và đó không phải
@@ -297,8 +438,10 @@ dotnet run --project Server/CtxdServer.csproj -c Release -- genformations
   bộ test **đỏ** kèm câu bảo chạy lại `gendocs`.
 - **Soát lỗi dữ liệu config**: mục [4.1](#41-lệnh-validate--bắt-máy-dò-hộ-không-cần-vào-trận) —
   một lệnh quét sạch `Server/data/`, bắt được cả lỗi gõ sai tên trường mà game vốn nuốt im lặng.
-- Bản thiết kế đầy đủ (có phần bối cảnh và bộ công cụ Unity **chưa làm**):
+- Bản thiết kế đầy đủ (bối cảnh và lý do từng quyết định):
   `docs/superpowers/specs/2026-08-16-config-workbench-design.md`
-- Mã nguồn đọc file: `Server/FormationLoader.cs` · nối vào tướng: `Server/ScenarioLoader.cs`
+- Mã nguồn bàn công cụ: `Assets/Ctxd/Editor/Workbench/` (phần vẽ) ·
+  `Assets/Ctxd/Config/` (mọi luật, thuần C#, có test)
+- Mã nguồn đọc file: `Assets/Ctxd/Config/FormationLoader.cs` · nối vào tướng: `Server/ScenarioLoader.cs`
 - Mã nguồn dựng đội hình: `Assets/Ctxd/Battle/Sim/Formation.cs` (`FromCells`) ·
   vẽ trên sân: `Assets/Ctxd/Battle/BattleSideField.cs`
