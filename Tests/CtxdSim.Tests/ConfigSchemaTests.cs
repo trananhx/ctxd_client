@@ -20,7 +20,7 @@ namespace Ctxd.Tests
         public void TypeSpec_Tra_Duoc_Truong_Theo_Ten_Khong_Phan_Biet_Hoa_Thuong()
         {
             var t = new TypeSpec { Id = "thu", Name = "Thử" };
-            t.Fields.Add(new FieldSpec { Name = "Troop", Kind = FieldKind.Enum });
+            t.Add(new FieldSpec { Name = "Troop", Kind = FieldKind.Enum });
 
             Assert.NotNull(t.Field("Troop"));
             Assert.NotNull(t.Field("troop"));
@@ -300,6 +300,92 @@ namespace Ctxd.Tests
             Assert.Contains("ThuongBinh", md);
             Assert.Contains("CanhCung", md);
             Assert.Contains("EnemyActive", md);
+        }
+
+        /// <summary>
+        /// Lưới THI HÀNH lời hứa "tài liệu không bao giờ lệch code" — thứ trước nay chỉ được HỨA BẰNG
+        /// CHỮ ở bản thiết kế (mục 6.7) và ở cuối docs/formations-guide.md ("sinh tự động nên luôn khớp
+        /// mã nguồn"), mà không có gì thi hành.
+        /// <para>Hai test docgen bên trên chỉ soi chuỗi <see cref="ConfigDocGen.ToMarkdown"/> vừa sinh
+        /// ra — chúng KHÔNG hề mở file .md đã commit. Hệ quả: sửa một Desc trong Schema*.cs mà quên
+        /// chạy gendocs thì toàn bộ test vẫn xanh, còn tài liệu bàn giao âm thầm nói sai. Đúng căn
+        /// bệnh im lặng mà cả nhánh này sinh ra để chữa, tái phát ngay trong sản phẩm chữa nó.</para>
+        /// <para>Test này đọc file THẬT trên đĩa và so từng ký tự.</para>
+        /// </summary>
+        [Fact]
+        public void Tai_Lieu_Da_Commit_Phai_KHOP_Voi_Ma_Nguon()
+        {
+            string goc = GocRepo();
+            string duong = System.IO.Path.Combine(goc, "docs", "config-reference.md");
+            Assert.True(System.IO.File.Exists(duong),
+                        $"không thấy '{duong}' — tài liệu tra cứu phải được commit, sinh lại bằng:\n  "
+                        + ConfigDocGen.LenhSinhLai);
+
+            // Chuẩn hoá xuống dòng: file trên đĩa là CRLF (Windows), còn chuỗi sinh ra tuỳ nền tảng —
+            // để test đỏ vì chuyện đó là dạy người ta bỏ qua màu đỏ.
+            string tren_dia = ChuanHoa(System.IO.File.ReadAllText(duong));
+            string tu_ma_nguon = ChuanHoa(ConfigDocGen.ToMarkdown());
+
+            Assert.True(tren_dia == tu_ma_nguon,
+                        "docs/config-reference.md ĐÃ LỆCH khỏi bảng mô tả trong Schema*.cs.\n"
+                        + "Sinh lại rồi commit kèm:\n  " + ConfigDocGen.LenhSinhLai + "\n"
+                        + DongLechDauTien(tren_dia, tu_ma_nguon));
+        }
+
+        /// <summary>
+        /// Mọi <see cref="FieldKind"/> phải dịch được sang TIẾNG VIỆT. Nhánh <c>default</c> của
+        /// ConfigDocGen trả về tên enum tiếng Anh, nên thêm kiểu thứ 11 mà quên dịch là chữ "Duration"
+        /// hay "Color" trôi thẳng vào tài liệu bàn giao mà không ai hay. <see cref="ConfigDocGen.ToMarkdown"/>
+        /// không bắt được ca này: kiểu mới chưa trường nào dùng thì không hiện ra để mà soi.
+        /// </summary>
+        [Fact]
+        public void Moi_FieldKind_Deu_Duoc_Dich_Sang_Tieng_Viet()
+        {
+            foreach (FieldKind k in System.Enum.GetValues(typeof(FieldKind)))
+            {
+                string ten = ConfigDocGen.TenKieu(k);
+                Assert.False(string.IsNullOrWhiteSpace(ten), $"FieldKind.{k} chưa có tên tiếng Việt");
+                Assert.False(string.Equals(ten, k.ToString(), System.StringComparison.OrdinalIgnoreCase),
+                    $"FieldKind.{k} rơi vào nhánh default của ConfigDocGen.TenKieu — tài liệu bàn giao sẽ "
+                    + $"hiện nguyên chữ tiếng Anh '{ten}'. Thêm một 'case' dịch nó ra tiếng Việt.");
+            }
+        }
+
+        /// <summary>Xuống dòng về cùng một kiểu, và bỏ dòng trắng thừa ở cuối file — CRLF/LF và một
+        /// dấu xuống dòng thừa không phải là "tài liệu lệch mã nguồn".</summary>
+        private static string ChuanHoa(string s)
+            => (s ?? "").Replace("\r\n", "\n").Replace("\r", "\n").TrimEnd('\n');
+
+        /// <summary>Chỉ ra DÒNG đầu tiên khác nhau — báo "hai chuỗi dài 8000 ký tự không bằng nhau"
+        /// thì người đọc vẫn phải tự đi tìm.</summary>
+        private static string DongLechDauTien(string tren_dia, string tu_ma_nguon)
+        {
+            var a = tren_dia.Split('\n');
+            var b = tu_ma_nguon.Split('\n');
+            for (int i = 0; i < System.Math.Max(a.Length, b.Length); i++)
+            {
+                string x = i < a.Length ? a[i] : "(hết file)";
+                string y = i < b.Length ? b[i] : "(hết file)";
+                if (x == y) continue;
+                return $"Lệch từ dòng {i + 1}:\n  trên đĩa   : {Cat(x)}\n  từ mã nguồn: {Cat(y)}";
+            }
+            return "";
+        }
+
+        private static string Cat(string s) => s.Length <= 160 ? s : s.Substring(0, 160) + "…";
+
+        /// <summary>Gốc repo: đi ngược từ thư mục chạy test tới khi gặp một thư mục vừa có "docs" vừa
+        /// có "Server" — cùng khuôn với ScenarioLoader.ResolveDataDir và Program.ResolveDocsDir, vì số
+        /// cấp phải lùi đổi theo cấu hình build.</summary>
+        private static string GocRepo()
+        {
+            var d = new System.IO.DirectoryInfo(System.AppContext.BaseDirectory);
+            for (int i = 0; i < 8 && d != null; i++, d = d.Parent)
+                if (System.IO.Directory.Exists(System.IO.Path.Combine(d.FullName, "docs"))
+                    && System.IO.Directory.Exists(System.IO.Path.Combine(d.FullName, "Server")))
+                    return d.FullName;
+            Assert.Fail($"không tìm thấy gốc repo (thư mục có cả docs/ và Server/) khi đi ngược từ {System.AppContext.BaseDirectory}");
+            return null;
         }
     }
 }

@@ -245,6 +245,7 @@ namespace Ctxd.Tests
             ThemMan(input, @"{ 'Id': 'stage_khanhvang', 'Name': 'Khăn Vàng', 'Terrain': 'Plain',
                                'DefenseNation': 'Khăn Vàng', 'EnemyCount': 1 }");
             input.Scenarios["stage_khanhvang"] = JObject.Parse(@"{ 'Terrain': 'Plain', 'DefenseNation': 'Khăn Vàng',
+                'Offense': [ { 'Id': 'o1', 'Troop': 'KyBinh', 'TroopCapacity': 5000 } ],
                 'Defense': [ { 'Id': 'd1', 'Troop': 'KyBinh', 'TroopCapacity': 5000 } ] }");
 
             Assert.Empty(ConfigValidator.Validate(input));
@@ -376,10 +377,67 @@ namespace Ctxd.Tests
             // Bỏ trống = dùng mặc định, không kêu — y như Terrain/DefenseNation bỏ trống.
             var input = Input();
             ThemMan(input, @"{ 'Id': 'stage_khanhvang', 'Name': 'Khăn Vàng' }");
+            // Kịch bản khai đủ CẢ HAI phe: thiếu một phe là trận không đánh được, và từ nay bộ soát
+            // lỗi nói ra điều đó (Offense/Defense khai Required trong bảng mô tả).
             input.Scenarios["stage_khanhvang"] = JObject.Parse(
-                @"{ 'Defense': [ { 'Id': 'd1', 'Troop': 'KyBinh', 'TroopCapacity': 5000 } ] }");
+                @"{ 'Offense': [ { 'Id': 'o1', 'Troop': 'KyBinh', 'TroopCapacity': 5000 } ],
+                    'Defense': [ { 'Id': 'd1', 'Troop': 'KyBinh', 'TroopCapacity': 5000 } ] }");
 
             Assert.Empty(ConfigValidator.Validate(input));
+        }
+
+        // ── Cờ Required trong bảng mô tả phải được THI HÀNH, không chỉ để in ra ──
+        //
+        //  Trước đây bộ soát lỗi không đọc cờ này một lần nào (grep "Required" ra 0 kết quả), nên
+        //  bốn trường in chữ "(bắt buộc)" trong tài liệu bàn giao mà bỏ trống vẫn được báo là sạch.
+
+        [Fact]
+        public void Bat_Duoc_Tuong_Thieu_Id()
+        {
+            var input = Input();
+            ThemTuong(input, @"{ 'DisplayName': 'Quên khai Id', 'Troop': 'KyBinh', 'TroopCapacity': 9000 }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Path == "Generals[0].Id");
+        }
+
+        [Fact]
+        public void Bat_Duoc_Chien_Phap_Thieu_Id()
+        {
+            // Chiến pháp lồng trong tướng cũng phải chịu luật, không chỉ đối tượng ở gốc file.
+            var input = Input();
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000,
+                                 'Skill2': { 'Name': 'Chiêu quên Id' } }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Path == "Generals[0].Skill2.Id");
+        }
+
+        [Fact]
+        public void Bat_Duoc_Kich_Ban_Thieu_Ca_Mot_Phe()
+        {
+            var input = Input();
+            input.Scenarios["stage_khanhvang"] = JObject.Parse(
+                @"{ 'Terrain': 'Plain', 'Offense': [ { 'Id': 'o1', 'TroopCapacity': 5000 } ] }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Path == "Defense");
+        }
+
+        [Fact]
+        public void Thieu_Id_Thi_Chi_Kew_MOT_Cau_Chu_Khong_Kew_Hai()
+        {
+            // Đội hình thiếu Id đã có câu riêng nói kỹ hơn; luật "trường bắt buộc" chung phải nhường
+            // lời. Kêu hai câu cho một chỗ sai thì người đọc tưởng có hai chỗ sai.
+            var input = Input();
+            ThemDoiHinh(input, @"{ 'Name': 'Quên Id', 'Cells': [ { 'X': 0 } ] }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            Assert.Single(issues, i => i.Path == "Formations[1].Id");
         }
 
         // ── Lưới quan trọng nhất: DỮ LIỆU THẬT phải sạch ─────────────────────────

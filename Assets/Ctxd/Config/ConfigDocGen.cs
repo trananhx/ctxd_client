@@ -22,8 +22,13 @@ namespace Ctxd.Config
         /// <summary>
         /// Dịch <see cref="FieldKind"/> ra một cụm từ TIẾNG VIỆT ngắn, cho người không biết lập trình đọc
         /// hiểu ngay — thay vì thấy "Enum" hay "ArtId" rồi phải hỏi lại người viết code.
+        /// <para><c>internal</c> chứ không <c>private</c> vì có một test duyệt MỌI giá trị của
+        /// <see cref="FieldKind"/> gọi thẳng vào đây: nhánh <c>default</c> bên dưới trả về tên enum
+        /// TIẾNG ANH, nên thêm kiểu thứ 11 mà quên dịch là chữ Anh trôi vào tài liệu bàn giao trong
+        /// im lặng. Không có cách nào bắt được qua <see cref="ToMarkdown"/>: kiểu mới chưa trường nào
+        /// dùng thì không hiện ra trong tài liệu để mà soi.</para>
         /// </summary>
-        private static string TenKieu(FieldKind k)
+        internal static string TenKieu(FieldKind k)
         {
             switch (k)
             {
@@ -37,6 +42,8 @@ namespace Ctxd.Config
                 case FieldKind.List:   return "danh sách";
                 case FieldKind.Map:    return "bảng cặp";
                 case FieldKind.Nested: return "lồng";
+                // Lưới an toàn để tài liệu không bao giờ vỡ vì một kiểu mới — nhưng nó trả về chữ TIẾNG
+                // ANH, nên test Moi_FieldKind_Deu_Duoc_Dich_Sang_Tieng_Viet đỏ ngay khi rơi vào đây.
                 default:                return k.ToString();
             }
         }

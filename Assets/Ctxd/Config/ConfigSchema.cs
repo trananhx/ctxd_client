@@ -52,7 +52,17 @@ namespace Ctxd.Config
         public bool Required;
     }
 
-    /// <summary>Mô tả một LOẠI đối tượng config (tướng, đội hình, ô, chiến pháp…).</summary>
+    /// <summary>
+    /// Mô tả một LOẠI đối tượng config (tướng, đội hình, ô, chiến pháp…).
+    /// <para><b>BẤT BIẾN sau khi <see cref="ConfigSchema.Register"/>:</b> khai đủ trường TRƯỚC khi đăng ký,
+    /// rồi không đụng vào nữa. Danh sách trường vì thế không lộ ra ngoài dưới dạng <c>List</c> sống —
+    /// <see cref="Fields"/> chỉ ĐỌC, thêm trường phải gọi <see cref="Add"/>, và <see cref="Add"/> chỉ được
+    /// gọi lúc dựng bảng trong các file <c>Schema*.cs</c>.
+    /// Lý do không phải cho đẹp: <see cref="Field"/> và bộ soát lỗi duyệt danh sách này KHÔNG khoá, nên
+    /// một lần thêm trường từ luồng khác (tab Editor thêm trường tuỳ biến chẳng hạn) là "Collection was
+    /// modified" quay lại — đúng con bọ vừa mất một vòng sửa để diệt ở <see cref="ConfigSchema"/>, chỉ dịch
+    /// xuống một tầng. Duyệt bằng CHỈ SỐ chứ không bằng <c>foreach</c> cũng vì thế.</para>
+    /// </summary>
     public sealed class TypeSpec
     {
         /// <summary>Khoá tra cứu, vd "formation", "cell", "general".</summary>
@@ -61,14 +71,26 @@ namespace Ctxd.Config
         public string Name;
         /// <summary>File JSON chứa nó, vd "roster.json / stage_*.json".</summary>
         public string Owner = "";
-        public readonly List<FieldSpec> Fields = new List<FieldSpec>();
+
+        private readonly List<FieldSpec> _fields = new List<FieldSpec>();
+
+        /// <summary>Các trường của loại này, theo đúng thứ tự khai. CHỈ ĐỌC — xem ghi chú bất biến ở đầu lớp.</summary>
+        public IReadOnlyList<FieldSpec> Fields => _fields;
+
+        /// <summary>Khai thêm một trường. CHỈ gọi lúc dựng bảng, trước <see cref="ConfigSchema.Register"/>.
+        /// Trả về chính nó để nối chuỗi được nếu muốn.</summary>
+        public TypeSpec Add(FieldSpec f)
+        {
+            if (f != null) _fields.Add(f);
+            return this;
+        }
 
         /// <summary>null nếu không có. Không phân biệt hoa thường vì Newtonsoft cũng vậy.</summary>
         public FieldSpec Field(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
-            foreach (var f in Fields)
-                if (string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) return f;
+            for (int i = 0; i < _fields.Count; i++)
+                if (string.Equals(_fields[i].Name, name, StringComparison.OrdinalIgnoreCase)) return _fields[i];
             return null;
         }
     }

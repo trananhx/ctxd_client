@@ -128,15 +128,16 @@ namespace Ctxd.Config
 
                 string id = ChuoiCua(st, "Id");
                 string path = string.IsNullOrEmpty(id) ? $"Stages[{i}]" : $"Stages[{i}]({id})";
-                SoatDoiTuong(st, spec, FileStages, path, known, issues);
 
+                // Báo thiếu Id TRƯỚC khi soát cả thẻ: luật "trường bắt buộc" chung (chạy ở cuối
+                // SoatDoiTuong) nhường lời cho chỗ nào đã báo rồi, mà câu ở đây nói kỹ hơn hẳn.
                 if (string.IsNullOrEmpty(id))
-                {
                     Them(issues, IssueLevel.Error, FileStages, Noi(path, "Id"),
                          "màn chơi không có Id — Id vừa là khoá vừa LÀ TÊN FILE kịch bản, thiếu nó thì " +
                          "không bấm vào màn được.");
-                    continue;
-                }
+
+                SoatDoiTuong(st, spec, FileStages, path, known, issues);
+                if (string.IsNullOrEmpty(id)) continue;
 
                 if (known.StageFiles != null && !known.StageFiles.Contains(id))
                     Them(issues, IssueLevel.Error, FileStages, Noi(path, "Id"),
@@ -233,6 +234,48 @@ namespace Ctxd.Config
             // trong kịch bản cũng được soát y như tướng ở roster.
             if (Trung(spec.Id, "general")) LuatRiengTuong(obj, file, path, issues);
             else if (Trung(spec.Id, "formation")) LuatRiengDoiHinh(obj, file, path, issues);
+
+            // SAU CÙNG, xem ghi chú trong hàm: luật chung nhường lời cho luật riêng.
+            SoatTruongBatBuoc(obj, spec, file, path, issues);
+        }
+
+        /// <summary>
+        /// Trường khai <see cref="FieldSpec.Required"/> mà VẮNG MẶT (hoặc để chuỗi rỗng) thì báo lỗi.
+        /// <para>Trước đây cờ này chỉ có TÀI LIỆU đọc — <see cref="ConfigDocGen"/> in thêm chữ
+        /// "(bắt buộc)" — còn bộ soát lỗi không hề biết tới nó, nên bốn trường <c>general.Id</c>,
+        /// <c>tactic.Id</c>, <c>scenario.Offense</c>, <c>scenario.Defense</c> in ra là bắt buộc mà bỏ
+        /// trống thì bộ soát lỗi vẫn bảo "sạch". Tài liệu bàn giao nói một đằng, công cụ làm một nẻo —
+        /// đúng loại lệch mà cả nhánh này sinh ra để chữa.</para>
+        /// <para>Chạy SAU luật riêng và bỏ qua chỗ đã có người báo: luật riêng nói kỹ hơn (đội hình
+        /// thiếu Id còn giải thích thư viện bỏ nó lúc nạp), nên nhường lời cho nó thay vì nói trùng.</para>
+        /// <para>Danh sách RỖNG thì KHÔNG tính là thiếu: <c>"Cells": []</c> là chuyện khác hẳn
+        /// <c>Cells</c> vắng mặt, và đã có luật riêng của đội hình lo — trộn hai ca vào một câu là
+        /// bắt người đọc đoán.</para>
+        /// </summary>
+        static void SoatTruongBatBuoc(JObject obj, TypeSpec spec, string file, string path,
+                                      List<ConfigIssue> issues)
+        {
+            foreach (var f in spec.Fields)
+            {
+                if (!f.Required) continue;
+                var v = Lay(obj, f.Name);   // Lay: vắng mặt VÀ khai null đều trả về null
+                if (v != null && !(v is JValue && string.IsNullOrWhiteSpace(v.ToString()))) continue;
+
+                string p = Noi(path, f.Name);
+                if (DaBaoODay(issues, file, p)) continue;
+                Them(issues, IssueLevel.Error, file, p,
+                     $"thiếu '{f.Name}' — {spec.Name} BẮT BUỘC phải có trường này (tài liệu tra cứu " +
+                     "cũng đánh dấu nó là bắt buộc), bỏ trống là dữ liệu hỏng.");
+            }
+        }
+
+        /// <summary>Đã có phát hiện nào ở ĐÚNG chỗ này chưa. Chỉ dùng để luật chung khỏi nói trùng lời
+        /// với luật riêng — một chỗ sai mà kêu hai câu thì người đọc tưởng có hai chỗ sai.</summary>
+        static bool DaBaoODay(List<ConfigIssue> issues, string file, string path)
+        {
+            foreach (var i in issues)
+                if (Trung(i.File, file) && string.Equals(i.Path, path, StringComparison.Ordinal)) return true;
+            return false;
         }
 
         static void SoatTruong(FieldSpec f, JToken val, string file, string path, Known known,
