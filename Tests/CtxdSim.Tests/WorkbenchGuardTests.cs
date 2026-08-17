@@ -393,5 +393,49 @@ namespace Ctxd.Tests
             Assert.Equal("var x = 1;", BoChuThich("var x = 1;"));
             Assert.Equal("", BoChuThich("/// <summary>Cells[0].X = 5</summary>"));
         }
+
+        // ---------- 8. tab HỨA thì tab phải GIỮ LỜI ----------
+
+        /// <summary>
+        /// Mọi tab đều hiện chung một câu cảnh báo khi file bị sửa từ bên ngoài, và câu ấy HỨA rõ ràng:
+        /// <i>"Bấm Lưu bây giờ sẽ bị từ chối để khỏi xoá mất việc của bên kia."</i> Tab nào hiện câu đó
+        /// mà đường <c>Save</c> không thật sự kiểm dấu file thì đang NÓI DỐI người dùng — tệ hơn hẳn
+        /// việc im lặng không bảo vệ gì, vì người dùng đọc xong tưởng mình đã được che chắn rồi mới bấm.
+        ///
+        /// <para>Đây không phải chuyện giả định: hai trong bốn tab từng ở đúng trạng thái ấy. Tab Tướng
+        /// và tab FX cùng ghi <c>roster.json</c>; tab Xếp Đội Hình ghi <c>formations.json</c> vốn chứa
+        /// CẢ thư viện — bấm Lưu sau khi bên kia vừa lưu là xoá sạch việc của họ, êm ru, và bản
+        /// <c>.bak</c> chỉ đỡ được đúng một lần.</para>
+        ///
+        /// <para>Canh bằng cách quét mã vì <c>Save</c> nằm trong lớp <c>EditorWindow</c>, chỉ Unity mới
+        /// dựng nổi. Quét thô nhưng đúng thứ cần: có hứa thì phải có chốt.</para>
+        /// </summary>
+        [Fact]
+        public void Tab_Nao_Hien_Canh_Bao_Sua_Ngoai_Thi_Duong_LUU_Phai_Thuc_Su_Chan()
+        {
+            string thuMuc = Path.Combine(GocRepo(), "Assets", "Ctxd", "Editor", "Workbench");
+            var files = Directory.GetFiles(thuMuc, "Tab*.cs");
+            Assert.NotEmpty(files);
+
+            int soTabCoHua = 0;
+            foreach (string f in files)
+            {
+                string ma = string.Join("\n", File.ReadAllLines(f).Select(BoChuThich));
+                if (!ma.Contains("TheoDoiFile.CauCanhBao")) continue;   // tab không hứa thì không bị soi
+                soTabCoHua++;
+
+                Assert.True(ma.Contains("FileDaDoiTuLucNap"),
+                    $"{Path.GetFileName(f)} hiện câu cảnh báo hứa \"bấm Lưu sẽ bị từ chối\" nhưng KHÔNG "
+                    + "chỗ nào gọi ConfigDocStore.FileDaDoiTuLucNap — lời hứa ấy là nói dối, và cái giá "
+                    + "là việc của tab bên cạnh bị ghi đè trong im lặng. Thêm chốt vào đầu Save() như "
+                    + "TabFx.Save() đã làm.");
+            }
+
+            // Nếu một ngày ai đó đổi tên hằng cảnh báo, vòng lặp trên sẽ lặng lẽ không soi tab nào và
+            // test vẫn xanh. Chốt lại số lượng để chính chốt canh này không mục ruỗng trong im lặng.
+            Assert.True(soTabCoHua >= 4,
+                $"chỉ thấy {soTabCoHua} tab hiện câu cảnh báo, đáng lẽ cả 4 — có phải TheoDoiFile."
+                + "CauCanhBao vừa bị đổi tên không? Chốt canh này đang soi hụt.");
+        }
     }
 }

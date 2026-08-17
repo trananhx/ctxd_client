@@ -139,6 +139,19 @@ namespace Ctxd.EditorTools
                 error = "chưa mở được thư viện đội hình nên không có gì để lưu.";
                 return false;
             }
+
+            // Tab này hiện CÙNG một câu cảnh báo với mọi tab khác, và câu đó HỨA rằng bấm Lưu sẽ bị
+            // từ chối. Không có đoạn dưới đây thì lời hứa ấy là nói dối. Ở tab này cái mất còn đau
+            // hơn: formations.json là MỘT file chứa CẢ THƯ VIỆN, nên ghi đè là mất mọi đội hình
+            // người khác vừa thêm, chứ không riêng cái đang mở.
+            if (ConfigDocStore.FileDaDoiTuLucNap(_dir, FormationLoader.FileName, _dauFileLucNap))
+            {
+                error = $"KHÔNG ghi '{FormationLoader.FileName}': từ lúc tab này đọc nó tới giờ, file trên "
+                      + "đĩa đã bị SỬA TỪ BÊN NGOÀI (lệnh genformations, git checkout, hay một cửa sổ "
+                      + "khác). File này chứa CẢ thư viện, nên ghi đè bây giờ là xoá luôn những đội hình "
+                      + "bên kia vừa thêm. Bấm \"Nạp lại từ đĩa\" rồi xếp lại.";
+                return false;
+            }
             // Dựng bản mới BÊN CẠNH rồi mới thay: ghi hỏng thì thư viện trong RAM còn nguyên như cũ,
             // người dùng bấm Lưu lại được mà không phải nạp lại từ đầu.
             var tam = new FormationLibraryDto();

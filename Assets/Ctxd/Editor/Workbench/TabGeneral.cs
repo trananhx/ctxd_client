@@ -99,6 +99,19 @@ namespace Ctxd.EditorTools
                 error = "chưa mở được file tướng nào nên không có gì để lưu.";
                 return false;
             }
+
+            // Tab này hiện CÙNG một câu cảnh báo với mọi tab khác, và câu đó HỨA rằng bấm Lưu sẽ bị
+            // từ chối. Không có đoạn dưới đây thì lời hứa ấy là nói dối: người dùng đọc cảnh báo, tin
+            // là mình được bảo vệ, bấm Lưu — và ghi đè êm ru lên việc tab FX vừa lưu vào cùng file.
+            if (ConfigDocStore.FileDaDoiTuLucNap(_dir, _file, _dauFileLucNap))
+            {
+                error = $"KHÔNG ghi '{_file}': từ lúc tab này đọc nó tới giờ, file trên đĩa đã bị SỬA TỪ "
+                      + "BÊN NGOÀI (tab FX cũng sửa file này, hoặc server ghi đè, hoặc git checkout). "
+                      + "Ghi đè bây giờ là xoá việc của bên kia trong im lặng. Bấm \"Nạp lại từ đĩa\" "
+                      + "rồi sửa lại.";
+                return false;
+            }
+
             if (!ConfigDocStore.WriteJObject(_dir, _file, _mh.Doc, out error)) return false;
 
             _mh.MarkSaved();
