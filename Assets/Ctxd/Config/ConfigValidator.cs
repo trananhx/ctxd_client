@@ -96,11 +96,22 @@ namespace Ctxd.Config
             var arr = MangGoc(input.Roster, "Generals", FileRoster, issues);
             if (arr == null) return;
             var spec = ConfigSchema.Get("general");
+            var daGap = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < arr.Count; i++)
             {
                 var g = arr[i] as JObject;
                 if (g == null) { KhongPhaiDoiTuong(FileRoster, $"Generals[{i}]", arr[i], issues); continue; }
                 SoatDoiTuong(g, spec, FileRoster, $"Generals[{i}]", known, issues);
+
+                // Id TRÙNG. Chỉ soát ở roster, vì đây là nơi Id được dùng làm KHOÁ TRA: màn chơi và
+                // ô chọn tướng gọi tướng bằng đúng chuỗi đó, và ScenarioLoader.OverrideOffense lấy
+                // bản ĐẦU TIÊN rồi bỏ qua phần còn lại trong im lặng. Đội hình ra trận thì được phép
+                // lặp cùng một tướng, nên KHÔNG soát ở kịch bản.
+                string id = ChuoiCua(g, "Id");
+                if (!string.IsNullOrEmpty(id) && !daGap.Add(id))
+                    Them(issues, IssueLevel.Error, FileRoster, $"Generals[{i}].Id",
+                         $"Id '{id}' bị trùng với một tướng khai trước — chỗ nào gọi tướng bằng Id cũng " +
+                         "chỉ nhận được bản đầu tiên, bản này coi như không tồn tại.");
             }
         }
 
@@ -131,7 +142,7 @@ namespace Ctxd.Config
                     Them(issues, IssueLevel.Error, FileStages, Noi(path, "Id"),
                          $"màn chơi '{id}' không có file kịch bản '{id}.json' — bấm vào màn sẽ không tìm " +
                          "thấy trận và game rơi về một trận mặc định dựng sẵn.",
-                         GoiY(id, known.StageFiles));
+                         GoiY(id, known.StageFileList));
 
                 SoatCheoTheMan(st, id, path, input, issues);
             }
@@ -175,6 +186,10 @@ namespace Ctxd.Config
                 && !string.Equals(thePhe, thatPhe, StringComparison.Ordinal))
                 Them(issues, IssueLevel.Warning, FileStages, Noi(path, "DefenseNation"),
                      $"thẻ màn ghi phe địch là '{thePhe}' nhưng trong trận tên phe hiện ra là '{thatPhe}'.");
+
+            // Bỏ trống khoá = "dùng mặc định, không kêu", đúng nguyên tắc ghi ở đầu file — y như
+            // Terrain và DefenseNation ngay trên. Chỉ so khi thẻ màn THẬT SỰ có khoe một con số.
+            if (Lay(st, "EnemyCount") == null) return;
 
             var def = MangCua(sc, "Defense");
             int thatSu = def == null ? 0 : def.Count;
@@ -251,7 +266,62 @@ namespace Ctxd.Config
                 case FieldKind.List: SoatDanhSach(f, val, file, path, issues); return;
                 case FieldKind.Map: SoatBangCap(f, val, file, path, issues); return;
                 case FieldKind.Nested: SoatLong(f, val, file, path, known, issues); return;
+                case FieldKind.Int: SoatSo(val, true, file, path, issues); return;
+                case FieldKind.Number: SoatSo(val, false, file, path, issues); return;
+                case FieldKind.Bool: SoatDungSai(val, file, path, issues); return;
+                case FieldKind.Text: SoatChu(val, file, path, issues); return;
             }
+        }
+
+        // ── Kiểm hình dạng của bốn kiểu vô hướng ─────────────────────────────────
+        //
+        //  Newtonsoft ÉP KIỂU khá rộng tay: chuỗi "9000" vẫn vào lọt ô số, số 200 vẫn vào lọt ô chữ.
+        //  Kêu ở những chỗ đó là KÊU OAN. Chỉ kêu đúng thứ nó KHÔNG nuốt nổi — chuỗi không phải số,
+        //  mảng, đối tượng — vì lúc đó cả file NÉM LỖI lúc nạp và không màn nào chơi được nữa.
+        //  Loại hỏng này ồn ào chứ không im lặng, nhưng bộ soát lỗi mà bảo "sạch" cho một file không
+        //  nạp nổi thì vẫn là nói dối.
+
+        static void SoatSo(JToken val, bool nguyen, string file, string path, List<ConfigIssue> issues)
+        {
+            switch (val.Type)
+            {
+                case JTokenType.Integer:
+                    return;
+                case JTokenType.Float:
+                    if (!nguyen) return;
+                    Them(issues, IssueLevel.Error, file, path,
+                         $"phải là số NGUYÊN, nhưng đang khai là {val} — nạp lên sẽ ném lỗi.");
+                    return;
+                case JTokenType.String:
+                {
+                    var s = val.ToString();
+                    long n; double d;
+                    if (nguyen ? long.TryParse(s, out n)
+                               : double.TryParse(s, System.Globalization.NumberStyles.Float,
+                                                 System.Globalization.CultureInfo.InvariantCulture, out d))
+                        return;   // Newtonsoft ép được chuỗi số → không phải lỗi
+                    break;
+                }
+            }
+            SaiHinhDang(file, path, nguyen ? "một số nguyên" : "một con số", val, issues);
+        }
+
+        static void SoatDungSai(JToken val, string file, string path, List<ConfigIssue> issues)
+        {
+            if (val.Type == JTokenType.Boolean) return;
+            bool b;
+            if (val.Type == JTokenType.String && bool.TryParse(val.ToString(), out b)) return;
+            // Newtonsoft nhận 0/1 thay cho false/true; số khác thì ném.
+            if (val.Type == JTokenType.Integer && (val.ToString() == "0" || val.ToString() == "1")) return;
+            SaiHinhDang(file, path, "true hoặc false", val, issues);
+        }
+
+        static void SoatChu(JToken val, string file, string path, List<ConfigIssue> issues)
+        {
+            // Số / true-false vẫn vào lọt ô chữ (Newtonsoft tự đổi thành chuỗi) nên không kêu.
+            // Chỉ mảng và đối tượng mới làm nạp hỏng.
+            if (val is JValue) return;
+            SaiHinhDang(file, path, "một chuỗi", val, issues);
         }
 
         /// <summary>Danh sách mà từng PHẦN TỬ là tên enum. Có một trường LỒNG hai tầng
@@ -315,6 +385,8 @@ namespace Ctxd.Config
             // Chỉ tra được thứ ta có sổ: đội hình. NextTacticId trỏ tới chiến pháp khai NGAY TRONG
             // trận đấu, không có sổ tra nào cả — kêu ở đây chỉ tổ kêu oan.
             if (!Trung(f.RefTarget, "formation")) return;
+            // null = không được đưa thư viện, nên không có tư cách phán ai hỏng.
+            if (known.FormationIds == null) return;
             if (known.FormationIds.Contains(giaTri)) return;
             Them(issues, IssueLevel.Error, file, path,
                  $"đội hình '{giaTri}' không có trong thư viện — server cho tướng rơi về đường cũ, " +
@@ -341,7 +413,7 @@ namespace Ctxd.Config
             if (known.VisualIds.Contains(giaTri)) return;
             Them(issues, IssueLevel.Error, file, duongDan,
                  $"ngoại hình '{giaTri}' không có trong kho art — quân sẽ hiện bằng hình mặc định theo binh chủng.",
-                 GoiY(giaTri, known.VisualIds));
+                 GoiY(giaTri, known.VisualIdList));
         }
 
         // ── Luật riêng của từng loại đối tượng ───────────────────────────────────
@@ -510,17 +582,34 @@ namespace Ctxd.Config
         /// <summary>Tra cứu dựng sẵn một lần cho cả lượt soát.</summary>
         sealed class Known
         {
-            public readonly HashSet<string> FormationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            /// <summary>Id đội hình có thật. <b>null = BỎ QUA kiểm tham chiếu</b>, đúng quy ước của
+            /// <see cref="VisualIds"/> và <see cref="StageFiles"/>: nơi gọi không đưa formations.json
+            /// thì nó KHÔNG BIẾT có những đội hình nào, chứ không phải "chẳng có đội hình nào".
+            /// <para>Ba ca dễ lẫn, phân biệt cho rõ: không đưa file (null → im lặng) · đưa file mà gõ
+            /// sai khoá gốc · mảng rỗng — hai ca sau cho tập RỖNG và PHẢI kêu, vì lúc đó thư viện
+            /// bay hơi thật và mọi FormationId hỏng thật.</para></summary>
+            public readonly HashSet<string> FormationIds;
             /// <summary>Cùng nội dung với <see cref="FormationIds"/> nhưng giữ thứ tự khai — dùng làm
             /// ứng viên gợi ý, để "ý bạn là…" luôn ra cùng một đáp án giữa các lần chạy.</summary>
-            public readonly List<string> FormationIdList = new List<string>();
+            public readonly List<string> FormationIdList;
             public readonly HashSet<string> VisualIds;
             public readonly HashSet<string> StageFiles;
+            /// <summary>Ứng viên gợi ý cho hai tập trên, đã sắp thứ tự. HashSet không cam kết thứ tự
+            /// duyệt, mà <see cref="Suggest.Closest"/> lấy ứng viên ĐẦU TIÊN trong số hoà điểm — không
+            /// sắp trước thì cùng một lỗi có thể ra hai gợi ý khác nhau ở hai lần chạy.</summary>
+            public readonly List<string> VisualIdList, StageFileList;
 
             public Known(ValidationInput input)
             {
                 VisualIds = input.KnownVisualIds;
                 StageFiles = input.KnownStageFiles;
+                VisualIdList = VisualIds == null ? null : SapXep(VisualIds);
+                StageFileList = StageFiles == null ? null : SapXep(StageFiles);
+
+                if (input.Formations == null) return;   // để null → bỏ qua kiểm tham chiếu
+
+                FormationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                FormationIdList = new List<string>();
                 var arr = Lay(input.Formations, "Formations") as JArray;
                 if (arr == null) return;
                 foreach (var t in arr)

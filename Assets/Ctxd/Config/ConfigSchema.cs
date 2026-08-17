@@ -87,14 +87,27 @@ namespace Ctxd.Config
         /// <see cref="_loaded"/>, xem ghi chú ở <see cref="EnsureLoaded"/>.</summary>
         private static bool _dangNap;
 
-        public static IReadOnlyList<TypeSpec> All { get { EnsureLoaded(); return _all; } }
+        /// <summary>Bản SAO chứ không phải danh sách sống: <see cref="Register"/> là public, nên trao
+        /// ra danh sách gốc là mời "Collection was modified" quay lại ngay khi có ai đăng ký thêm từ
+        /// luồng nền (tab Editor sẽ làm đúng thế). Bảng chỉ có bảy mục — chép là rẻ.</summary>
+        public static IReadOnlyList<TypeSpec> All
+        {
+            get
+            {
+                EnsureLoaded();
+                lock (_khoa) return new List<TypeSpec>(_all);
+            }
+        }
 
         public static TypeSpec Get(string id)
         {
             EnsureLoaded();
-            foreach (var t in _all)
-                if (string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase)) return t;
-            return null;
+            lock (_khoa)
+            {
+                foreach (var t in _all)
+                    if (string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase)) return t;
+                return null;
+            }
         }
 
         /// <summary>Các file Schema*.cs gọi hàm này lúc nạp. Trùng Id thì ghi đè.</summary>
@@ -117,7 +130,11 @@ namespace Ctxd.Config
         /// null hoặc ném "Collection was modified". Nó làm suite test chập chờn khoảng 1/7 số lần
         /// chạy, kể từ khi có lớp test thứ hai cùng đụng vào sổ đăng ký (xUnit chạy các lớp test
         /// song song). Khoá là loại đệ quy nên Register gọi ngược lại vẫn vào được, thấy
-        /// <see cref="_dangNap"/> rồi quay ra — không đệ quy vô hạn.</para></summary>
+        /// <see cref="_dangNap"/> rồi quay ra — không đệ quy vô hạn.</para>
+        /// <para><c>finally</c> là bắt buộc chứ không phải cho đẹp: một <c>Register</c> ném giữa
+        /// chừng mà cờ "đang nạp" kẹt <c>true</c> vĩnh viễn thì MỌI lần gọi sau lặng lẽ nhận bảng
+        /// nửa vời — đúng loại im lặng cả dự án này đang chống. Có <c>finally</c> thì lần gọi sau
+        /// nạp lại và ném tiếp, ầm ĩ và đúng chỗ.</para></summary>
         private static void EnsureLoaded()
         {
             if (_loaded) return;
@@ -125,12 +142,15 @@ namespace Ctxd.Config
             {
                 if (_loaded || _dangNap) return;
                 _dangNap = true;
-                SchemaFormation.Register();
-                SchemaGeneral.Register();
-                SchemaTactic.Register();
-                SchemaStage.Register();
-                _dangNap = false;
-                _loaded = true;   // bật SAU CÙNG: bật rồi là bảo đảm đã có đủ bảng
+                try
+                {
+                    SchemaFormation.Register();
+                    SchemaGeneral.Register();
+                    SchemaTactic.Register();
+                    SchemaStage.Register();
+                    _loaded = true;   // bật SAU CÙNG: bật rồi là bảo đảm đã có đủ bảng
+                }
+                finally { _dangNap = false; }
             }
         }
     }

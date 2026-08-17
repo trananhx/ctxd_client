@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using Xunit;
 using Ctxd.Config;
@@ -276,6 +278,172 @@ namespace Ctxd.Tests
             var hit = issues.Find(i => i.Path.Contains("TerrainBonus"));
             Assert.NotNull(hit);
             Assert.Contains("City", hit.Suggestion);
+        }
+
+        // ── Im lặng ĐÚNG LÚC cũng quan trọng ngang kêu đúng lúc ──────────────────
+        //
+        //  Bốn ca của thư viện đội hình. Ba ca cuối đều cho tập id RỖNG nhưng ý nghĩa khác
+        //  hẳn nhau, và chỉ ca đầu mới được phép im.
+
+        [Fact]
+        public void Khong_Duoc_Dua_Thu_Vien_Doi_Hinh_Thi_BO_QUA_Kiem_Tham_Chieu()
+        {
+            // Formations = null nghĩa là nơi gọi KHÔNG BIẾT có những đội hình nào, chứ không phải
+            // "chẳng có đội hình nào" — báo hỏng ở đây là báo oan sạch mọi FormationId.
+            var input = Input();
+            input.Formations = null;
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000, 'FormationId': 'muiten' }");
+
+            Assert.Empty(ConfigValidator.Validate(input));
+        }
+
+        [Fact]
+        public void Co_Thu_Vien_Va_Tro_Dung_Thi_KHONG_Bao_Gi_Ca()
+        {
+            var input = Input();
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000, 'FormationId': 'muiten' }");
+
+            Assert.Empty(ConfigValidator.Validate(input));
+        }
+
+        [Fact]
+        public void Thu_Vien_Go_Sai_Khoa_Goc_Thi_VAN_Phai_Bao_Tham_Chieu_Hong()
+        {
+            // Khác hẳn ca null: file CÓ được đưa, và trong đó thư viện bay hơi thật.
+            var input = Input();
+            input.Formations = JObject.Parse(@"{ 'Formationss': [] }");
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000, 'FormationId': 'muiten' }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Path.Contains("FormationId"));
+        }
+
+        [Fact]
+        public void Thu_Vien_RONG_That_Su_Thi_VAN_Phai_Bao_Tham_Chieu_Hong()
+        {
+            var input = Input();
+            input.Formations = JObject.Parse(@"{ 'Formations': [] }");
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000, 'FormationId': 'muiten' }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Path.Contains("FormationId"));
+        }
+
+        // ── Hình dạng vô hướng: bắt file KHÔNG NẠP NỔI ──────────────────────────
+
+        [Fact]
+        public void Bat_Duoc_So_Khai_Thanh_Chu_Khong_Doc_Duoc()
+        {
+            var input = Input();
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 'chin nghin', 'Level': [1, 2] }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Path.EndsWith("TroopCapacity"));
+            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Path.EndsWith("Level"));
+        }
+
+        [Fact]
+        public void Khong_Kew_Oan_Khi_Newtonsoft_Ep_Kieu_Duoc()
+        {
+            // "9000" vào ô số và 200 vào ô chữ đều NẠP ĐƯỢC — kêu ở đây là kêu oan, và bộ soát lỗi
+            // kêu oan vài lần là người dùng tắt nó đi.
+            var input = Input();
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': '9000',
+                                 'FiveStar': 'true', 'DisplayName': 200, 'UnitScale': 2 }");
+
+            Assert.Empty(ConfigValidator.Validate(input));
+        }
+
+        [Fact]
+        public void Bat_Duoc_Id_Tuong_Trung_Nhau()
+        {
+            // Id tướng là KHOÁ TRA: khai hai "guanyu" thì chỗ nào gọi bằng Id cũng chỉ thấy bản đầu.
+            var input = Input();
+            ThemTuong(input, @"{ 'Id': 'guanyu', 'Troop': 'KyBinh', 'TroopCapacity': 9000 }");
+            ThemTuong(input, @"{ 'Id': 'guanyu', 'Troop': 'ThuongBinh', 'TroopCapacity': 8000 }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Path == "Generals[1].Id");
+        }
+
+        [Fact]
+        public void The_Man_Bo_Trong_EnemyCount_Thi_KHONG_Kew()
+        {
+            // Bỏ trống = dùng mặc định, không kêu — y như Terrain/DefenseNation bỏ trống.
+            var input = Input();
+            ThemMan(input, @"{ 'Id': 'stage_khanhvang', 'Name': 'Khăn Vàng' }");
+            input.Scenarios["stage_khanhvang"] = JObject.Parse(
+                @"{ 'Defense': [ { 'Id': 'd1', 'Troop': 'KyBinh', 'TroopCapacity': 5000 } ] }");
+
+            Assert.Empty(ConfigValidator.Validate(input));
+        }
+
+        // ── Lưới quan trọng nhất: DỮ LIỆU THẬT phải sạch ─────────────────────────
+
+        [Fact]
+        public void Du_Lieu_THAT_Trong_Server_Data_Phai_SACH()
+        {
+            // Bằng chứng mạnh nhất rằng bộ soát lỗi không kêu vu vơ — và từ nay ai sửa dữ liệu thật
+            // mà gõ sai là bộ test đỏ NGAY, không phải chờ ai nhớ bấm nút soát.
+            string dir = Ctxd.Server.ScenarioLoader.ResolveDataDir();
+            Assert.True(Directory.Exists(dir), $"không tìm thấy thư mục dữ liệu: {dir}");
+
+            var input = new ValidationInput
+            {
+                Roster = DocJson(dir, "roster.json"),
+                Formations = DocJson(dir, "formations.json"),
+                Stages = DocJson(dir, "stages.json"),
+                KnownVisualIds = KhoNgoaiHinhThat(dir),
+                KnownStageFiles = new HashSet<string>(),
+            };
+
+            // Mọi *.json còn lại là một kịch bản, tên file chính là Id màn.
+            foreach (var f in Directory.GetFiles(dir, "*.json"))
+            {
+                if (!string.Equals(Path.GetExtension(f), ".json", System.StringComparison.OrdinalIgnoreCase))
+                    continue;   // GetFiles("*.json") trên Windows còn vớ cả tên 8.3
+                string id = Path.GetFileNameWithoutExtension(f);
+                if (id == "roster" || id == "formations" || id == "stages") continue;
+                input.KnownStageFiles.Add(id);
+                input.Scenarios[id] = JObject.Parse(File.ReadAllText(f));
+            }
+
+            Assert.True(input.Roster != null && input.Formations != null && input.Stages != null,
+                        $"thiếu một trong ba file gốc ở {dir}");
+            Assert.True(input.Scenarios.Count > 0, $"không thấy file kịch bản nào ở {dir}");
+
+            var issues = ConfigValidator.Validate(input);
+
+            Assert.True(issues.Count == 0,
+                        $"dữ liệu thật ở {dir} có {issues.Count} chỗ hỏng:\n  "
+                        + string.Join("\n  ", issues.Select(i => i.ToString())));
+        }
+
+        static JObject DocJson(string dir, string ten)
+        {
+            string p = Path.Combine(dir, ten);
+            return File.Exists(p) ? JObject.Parse(File.ReadAllText(p)) : null;
+        }
+
+        /// <summary>Kho art thật: Assets/Ctxd/Sample/Visuals/unit_&lt;id&gt;.asset. Thư mục dữ liệu là
+        /// &lt;gốc&gt;/Server/data nên lùi hai cấp là về gốc repo.</summary>
+        static HashSet<string> KhoNgoaiHinhThat(string dataDir)
+        {
+            var goc = Directory.GetParent(dataDir)?.Parent;
+            if (goc == null) return null;
+            string vdir = Path.Combine(goc.FullName, "Assets", "Ctxd", "Sample", "Visuals");
+            // Không thấy kho art thì báo thẳng chứ không lặng lẽ bỏ qua kiểm — im lặng ở đây nghĩa
+            // là cái lưới này mục đi một mảng mà không ai biết. Art dời chỗ thì sửa đường dẫn này.
+            Assert.True(Directory.Exists(vdir), $"không thấy kho ngoại hình ở {vdir} — art dời chỗ thì sửa đường dẫn trong test này");
+
+            var ids = new HashSet<string>();
+            foreach (var f in Directory.GetFiles(vdir, "unit_*.asset"))
+                ids.Add(Path.GetFileNameWithoutExtension(f).Substring("unit_".Length));
+            return ids;
         }
     }
 }
