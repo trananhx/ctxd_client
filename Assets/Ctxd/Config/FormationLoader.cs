@@ -1,3 +1,14 @@
+// VÌ SAO file namespace `Ctxd.Server` lại NẰM Ở `Assets/Ctxd/Config/`:
+// Unity chỉ biên dịch mã trong `Assets/`, nên thư mục `Server/` là vùng mù với Editor. Mà cửa sổ
+// sửa đội hình trong Editor BẮT BUỘC dùng `FormationLoader.ToJson` để ghi đúng định dạng "mỗi ô
+// một dòng" mà người dùng đọc/sửa tay. Chép ra bản thứ hai là chắc chắn lệch, nên dời hẳn bản
+// DUY NHẤT vào đây. Namespace giữ nguyên `Ctxd.Server` (thư mục ≠ namespace trong C#) để ~15 nơi
+// gọi (Program.cs, ScenarioLoader.cs, các file test) không phải sửa một dòng nào.
+// File này THUẦN C# — không `UnityEngine`, không `UnityEditor`, không `#if` — nên cả ba đường
+// biên dịch đều nuốt được: Server/CtxdServer.csproj và test csproj glob `Assets/Ctxd/Config/**`,
+// còn Unity thì biên dịch mọi thứ dưới `Assets/`.
+// Ai dùng: Server (nạp thư viện đội hình mỗi trận + lệnh `genformations`), bộ test C# thuần,
+// và cửa sổ Workbench trong Editor.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
