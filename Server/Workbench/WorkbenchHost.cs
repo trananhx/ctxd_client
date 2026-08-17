@@ -3,6 +3,8 @@ using System.IO;
 using System.Net;
 using System.Text;
 using System.Threading;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Ctxd.Server.Workbench
 {
@@ -13,9 +15,12 @@ namespace Ctxd.Server.Workbench
     /// config game không nhất thiết mở nổi Unity, còn trình duyệt thì máy nào cũng có. Đổi lại, ràng
     /// buộc quan trọng nhất là trang web KHÔNG được tự khai lại bảng mô tả trường — nó phải hỏi
     /// <see cref="WorkbenchApi"/>. Xem lý do đầy đủ ở đầu lớp đó.</para>
-    /// <para><b>CHỈ nghe 127.0.0.1</b>, cố ý không mở ra mạng ngoài: công cụ này sẽ có quyền GHI FILE
-    /// config ở bước sau, nên nó phải là thứ chỉ người ngồi trước máy chạm được. Không có xác thực,
-    /// và cũng không cần — vì không có ai khác tới được.</para>
+    /// <para><b>CHỈ nghe 127.0.0.1</b>, cố ý không mở ra mạng ngoài: công cụ này CÓ quyền GHI FILE
+    /// config (đường <c>POST /api/data</c>), nên nó phải là thứ chỉ người ngồi trước máy chạm được.
+    /// Không có xác thực, và cũng không cần — vì không có ai khác tới được.</para>
+    /// <para>Tên file người dùng gửi lên KHÔNG bao giờ được ghép thẳng vào đường dẫn: mọi đường
+    /// <c>/api/data</c> đi qua <see cref="WorkbenchApi.SafeDataPath"/> — hàm thuần, có test bảng liệt
+    /// kê từng biến thể vượt thư mục. Xem lý do ở đó.</para>
     /// </summary>
     public static class WorkbenchHost
     {
@@ -41,10 +46,15 @@ namespace Ctxd.Server.Workbench
         /// </summary>
         /// <param name="port">Cổng nghe trên 127.0.0.1.</param>
         /// <param name="webRoot">Thư mục chứa index.html và bạn bè. Mọi đường dẫn file bị giam trong đây.</param>
-        /// <param name="dataDir">Thư mục dữ liệu config (Server/data). Bước này mới chỉ ĐỌC ra để in cho
-        /// người dùng biết mình đang sửa bộ dữ liệu nào — các đường ghi file thuộc bước sau.</param>
+        /// <param name="dataDir">Thư mục dữ liệu config (Server/data) — nơi các đường <c>/api/data</c>,
+        /// <c>/api/files</c> và <c>/api/validate</c> đọc VÀ GHI. Mọi tên file đi vào đây đều phải qua
+        /// <see cref="WorkbenchApi.SafeDataPath"/> trước.</param>
         public static void Start(int port, string webRoot, string dataDir)
         {
+            // Gốc repo suy từ thư mục dữ liệu — chỉ dùng để tìm kho art (Assets/…). null cũng chạy
+            // được: /api/art trả mảng rỗng và /api/validate bỏ qua kiểm VisualId.
+            string repoRoot = WorkbenchApi.RepoRootFromDataDir(dataDir);
+
             string prefix = $"http://127.0.0.1:{port}/";
             var listener = new HttpListener();
             listener.Prefixes.Add(prefix);
@@ -62,7 +72,10 @@ namespace Ctxd.Server.Workbench
 
             Console.WriteLine($"[bàn công cụ] thư mục trang web: '{webRoot}'"
                               + (Directory.Exists(webRoot) ? "" : "  ← KHÔNG TỒN TẠI, trang sẽ trắng"));
-            Console.WriteLine($"[bàn công cụ] thư mục dữ liệu config: '{dataDir}'");
+            Console.WriteLine($"[bàn công cụ] thư mục dữ liệu config: '{dataDir}'"
+                              + (Directory.Exists(dataDir) ? "" : "  ← KHÔNG TỒN TẠI, không lưu được gì"));
+            Console.WriteLine($"[bàn công cụ] kho art: "
+                              + (repoRoot == null ? "KHÔNG suy ra được gốc repo — /api/art sẽ rỗng" : repoRoot));
             Console.WriteLine($"[bàn công cụ] đang chạy — mở {prefix} trong trình duyệt. Ctrl+C để tắt.");
 
             // Ctrl+C: chặn hành vi giết tiến trình mặc định rồi Stop() cho tử tế. Stop() làm
@@ -85,7 +98,7 @@ namespace Ctxd.Server.Workbench
                 // Phục vụ TUẦN TỰ, không đẩy sang thread pool: một người dùng, payload vài chục KB,
                 // mỗi lượt xong trong tích tắc. Đổi lấy việc không phải nghĩ về tranh chấp khi bước sau
                 // thêm đường GHI FILE — hai lượt ghi chồng nhau là cách đánh mất công sức người dùng.
-                try { PhucVu(ctx, webRoot); }
+                try { PhucVu(ctx, webRoot, dataDir, repoRoot); }
                 catch (Exception ex)
                 {
                     Console.WriteLine($"[bàn công cụ] lỗi khi phục vụ '{ctx.Request?.RawUrl}': {ex.Message}");
@@ -97,24 +110,47 @@ namespace Ctxd.Server.Workbench
             Console.WriteLine("[bàn công cụ] đã tắt.");
         }
 
-        /// <summary>Định tuyến một yêu cầu: <c>/api/...</c> đi một đường, còn lại là file tĩnh.</summary>
-        private static void PhucVu(HttpListenerContext ctx, string webRoot)
+        /// <summary>Định tuyến một yêu cầu: <c>/api/...</c> đi một đường, còn lại là file tĩnh.
+        /// <para>POST chỉ được nhận ở ĐÚNG MỘT đường — <c>/api/data</c>, đường lưu file. Mọi chỗ khác vẫn
+        /// chỉ GET: đây là danh sách trắng, không phải danh sách đen.</para></summary>
+        private static void PhucVu(HttpListenerContext ctx, string webRoot, string dataDir, string repoRoot)
         {
             var req = ctx.Request;
-            if (!string.Equals(req.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase))
-            {
-                TraLoi(ctx, 405, "text/plain; charset=utf-8", "Chỉ nhận GET.");
-                return;
-            }
-
             string duongDan = req.Url.AbsolutePath;
-            Console.WriteLine($"[bàn công cụ] GET {duongDan}");
+            Console.WriteLine($"[bàn công cụ] {req.HttpMethod} {req.RawUrl}");
 
-            if (duongDan == "/api/schema")
+            bool laGet = string.Equals(req.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase);
+            bool laPost = string.Equals(req.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase);
+
+            if (laPost && duongDan == "/api/data") { GhiDuLieu(ctx, dataDir); return; }
+            if (!laGet)
             {
-                TraLoi(ctx, 200, "application/json; charset=utf-8", WorkbenchApi.SchemaJson());
+                TraLoi(ctx, 405, "text/plain; charset=utf-8", "Chỉ nhận GET (và POST /api/data).");
                 return;
             }
+
+            switch (duongDan)
+            {
+                case "/api/schema":
+                    TraLoi(ctx, 200, "application/json; charset=utf-8", WorkbenchApi.SchemaJson());
+                    return;
+                case "/api/files":
+                    TraLoi(ctx, 200, "application/json; charset=utf-8", WorkbenchApi.ListFiles(dataDir));
+                    return;
+                case "/api/data":
+                    DocDuLieu(ctx, dataDir);
+                    return;
+                case "/api/validate":
+                    // Đưa kho art thật vào để soát luôn cả VisualId — null (không thấy kho) nghĩa là
+                    // BỎ QUA kiểm đó chứ không phải "kho rỗng", nên chạy tách rời repo cũng không kêu oan.
+                    TraLoi(ctx, 200, "application/json; charset=utf-8",
+                           WorkbenchApi.ValidateJson(dataDir, WorkbenchApi.VisualIds(repoRoot)));
+                    return;
+                case "/api/art":
+                    TraLoi(ctx, 200, "application/json; charset=utf-8", WorkbenchApi.ArtJson(repoRoot));
+                    return;
+            }
+
             if (duongDan.StartsWith("/api/", StringComparison.Ordinal))
             {
                 TraLoi(ctx, 404, "application/json; charset=utf-8",
@@ -123,6 +159,64 @@ namespace Ctxd.Server.Workbench
             }
 
             FileTinh(ctx, webRoot, duongDan);
+        }
+
+        /// <summary>
+        /// <c>GET /api/data?file=roster.json</c> → nội dung THÔ. Trả text/plain chứ không application/json:
+        /// đây là thứ đổ thẳng vào ô soạn thảo, và người dùng rất có thể vừa gõ hỏng cú pháp — nói dối
+        /// trình duyệt rằng nó là JSON chỉ tổ làm trình duyệt tự parse rồi báo lỗi thay ta.
+        /// </summary>
+        private static void DocDuLieu(HttpListenerContext ctx, string dataDir)
+        {
+            string ten = ctx.Request.QueryString["file"];
+            if (string.IsNullOrEmpty(ten))
+            {
+                TraLoi(ctx, 400, "text/plain; charset=utf-8", "Thiếu tham số ?file=…");
+                return;
+            }
+            // Hỏi SafeDataPath trước để lấy được LÝ DO từ chối — ReadFile chỉ trả null, mà "không có gì"
+            // và "tên nguy hiểm" là hai chuyện người dùng cần phân biệt.
+            if (!WorkbenchApi.SafeDataPath(dataDir, ten, out _, out var loi))
+            {
+                TraLoi(ctx, 403, "text/plain; charset=utf-8", loi);
+                return;
+            }
+            string noiDung = WorkbenchApi.ReadFile(dataDir, ten);
+            if (noiDung == null)
+            {
+                TraLoi(ctx, 404, "text/plain; charset=utf-8", $"Không có file '{ten}' trong thư mục dữ liệu.");
+                return;
+            }
+            TraLoi(ctx, 200, "text/plain; charset=utf-8", noiDung);
+        }
+
+        /// <summary>
+        /// <c>POST /api/data?file=roster.json</c>, thân yêu cầu LÀ nội dung mới → <c>{"ok":true}</c> hoặc
+        /// <c>{"ok":false,"error":"…"}</c>.
+        /// <para><b>Hỏng vẫn trả 200</b>, không phải 4xx: hợp đồng đã có sẵn khoá <c>ok</c>, tức là nơi gọi
+        /// được thiết kế để ĐỌC THÂN chứ không đọc mã trạng thái. Trả 4xx thì đoạn JavaScript nào viết
+        /// <c>if (!res.ok) throw</c> — lối viết mặc định — sẽ nuốt mất câu tiếng Việt giải thích vì sao
+        /// không lưu được, đúng thứ người dùng cần đọc nhất lúc đó.</para>
+        /// </summary>
+        private static void GhiDuLieu(HttpListenerContext ctx, string dataDir)
+        {
+            string ten = ctx.Request.QueryString["file"];
+            string than;
+            // Luôn UTF-8, KHÔNG dùng Request.ContentEncoding: curl và fetch() thường không khai charset,
+            // và lúc đó HttpListener đoán là mã trang cục bộ — tên tướng tiếng Việt biến thành rác.
+            using (var doc = new StreamReader(ctx.Request.InputStream, new UTF8Encoding(false)))
+                than = doc.ReadToEnd();
+
+            if (WorkbenchApi.WriteFile(dataDir, ten, than, out var loi))
+            {
+                Console.WriteLine($"[bàn công cụ] đã lưu '{ten}' ({than.Length} ký tự), bản cũ ở '{ten}.bak'.");
+                TraLoi(ctx, 200, "application/json; charset=utf-8", "{\"ok\":true}");
+                return;
+            }
+
+            Console.WriteLine($"[bàn công cụ] TỪ CHỐI lưu '{ten}': {loi}");
+            var o = new JObject { ["ok"] = false, ["error"] = loi ?? "" };
+            TraLoi(ctx, 200, "application/json; charset=utf-8", o.ToString(Formatting.None));
         }
 
         /// <summary>
