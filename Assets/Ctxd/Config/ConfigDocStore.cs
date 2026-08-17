@@ -72,6 +72,33 @@ namespace Ctxd.Config
             catch { return null; }
         }
 
+        /// <summary>
+        /// "Dấu" nhận dạng một file trên đĩa — THỜI ĐIỂM SỬA (UTC, theo tick) kèm ĐỘ DÀI, vd
+        /// <c>"638912345678901234:2737"</c>. <c>""</c> = không có file (hay tên/thư mục không dùng được).
+        /// <para>Dùng để trả lời đúng MỘT câu hỏi: "kể từ lúc tôi đọc file này, có ai sửa nó từ bên
+        /// ngoài không?" — server ghi đè, <c>git checkout</c>, hay người thứ hai đang mở cùng dự án.
+        /// Không có nó thì công cụ khôi phục bản sửa dở rồi bấm Lưu là ĐÈ MẤT thay đổi của người kia
+        /// mà không ai hay.</para>
+        /// <para>Kèm cả độ dài chứ không chỉ thời điểm: hai lần ghi rơi vào cùng một mốc thời gian là
+        /// chuyện có thật trên hệ tệp thô hạt. Vẫn còn một khe lý thuyết (sửa trong cùng một tick MÀ
+        /// giữ nguyên đúng số byte) — chấp nhận, vì cái giá của việc chắc chắn hơn là đọc và băm cả
+        /// file ở mỗi lần nạp.</para>
+        /// </summary>
+        public static string DauFile(string dataDir, string file)
+        {
+            string bo_qua;
+            if (!TenHopLe(file, out bo_qua)) return "";
+            if (string.IsNullOrWhiteSpace(dataDir)) return "";
+            try
+            {
+                var fi = new FileInfo(Path.Combine(dataDir, file));
+                if (!fi.Exists) return "";
+                return fi.LastWriteTimeUtc.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                       + ":" + fi.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+            catch { return ""; }
+        }
+
         // ── Ghi ──────────────────────────────────────────────────────────────────
 
         /// <summary>

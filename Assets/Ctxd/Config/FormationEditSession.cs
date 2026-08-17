@@ -56,37 +56,84 @@ namespace Ctxd.Config
         /// </summary>
         public bool ChuaCoTrongFile;
 
+        /// <summary>
+        /// CẢ THƯ VIỆN đang sửa (đã gồm mọi đội hình thêm/xoá/đổi Id chưa lưu), hay <c>null</c> khi
+        /// không có gì đáng giữ ở mức thư viện.
+        /// <para><b>Vì sao phải gói cả thư viện</b> chứ không chỉ đội hình đang mở: thêm đội hình A,
+        /// chuyển sang B, rồi Unity biên dịch lại — ảnh chụp chỉ giữ B, còn A thì BỐC HƠI, không một
+        /// lời nào. Gói một đội hình chỉ chữa được ca "cái đang nhìn"; gói cả thư viện xoá hẳn cả
+        /// lớp lỗi đó. Cái giá: một file cấu hình cỡ vài KB chui qua khe chuỗi ký tự — rẻ hơn nhiều
+        /// so với công xếp quân bị mất.</para>
+        /// </summary>
+        public FormationLibraryDto ThuVien;
+
+        /// <summary>Lúc gói, thư viện có thay đổi cấu trúc chưa ghi ra đĩa hay không. Phải gói y như
+        /// <see cref="Dirty"/>: thư viện dựng lại từ ảnh chụp cũng luôn tưởng mình sạch.</summary>
+        public bool ThuVienBan;
+
+        /// <summary>
+        /// "Dấu" của formations.json lúc nơi gọi ĐỌC nó (xem <see cref="ConfigDocStore.DauFile"/>).
+        /// <para>Chốt chặn xung đột: lúc phục hồi, đem so với dấu của file BÂY GIỜ. Khác nhau nghĩa
+        /// là trong lúc Unity biên dịch lại đã có người khác sửa file — server ghi đè,
+        /// <c>git checkout</c>, hay người thứ hai đang mở cùng dự án. Đè bản sửa dở lên đó là xoá
+        /// việc của họ trong im lặng, nên nơi gọi PHẢI hỏi.</para>
+        /// </summary>
+        public string DauFile;
+
         /// <summary>Gói mô hình đang sửa thành một chuỗi. <c>null</c> nghĩa là "không có gì để giữ"
         /// — nơi gọi cứ ghi thẳng, mở lại sẽ ra <c>null</c>.
         /// <para><paramref name="chuaCoTrongFile"/> mặc định false = "đội hình này đã có trên đĩa",
         /// tức đường AN TOÀN (không hồi sinh gì hết). Nơi gọi phải chủ động nói ngược lại — xem
         /// <see cref="ChuaCoTrongFile"/>.</para></summary>
         public static string Pack(FormationEditModel m, int chiSo, bool chuaCoTrongFile = false)
+            => Pack(m, chiSo, chuaCoTrongFile, null, false, null);
+
+        /// <summary>Gói CẢ THƯ VIỆN đang sửa cùng với đội hình đang mở — lối cửa sổ Editor dùng.
+        /// <para>Không còn đòi phải có mô hình: xoá đội hình CUỐI CÙNG xong thì chẳng còn gì mở, mà
+        /// lần xoá ấy vẫn là thay đổi chưa lưu và vẫn phải sống qua lần biên dịch lại. Chỉ khi KHÔNG
+        /// có cả mô hình lẫn thư viện thì mới thật sự không có gì để giữ.</para></summary>
+        public static string Pack(FormationEditModel m, int chiSo, bool chuaCoTrongFile,
+                                  FormationLibraryDto thuVien, bool thuVienBan, string dauFile)
         {
-            if (m == null) return null;
+            if (m == null && thuVien == null) return null;
             var p = new FormationEditSession
             {
-                Id = m.Id,
+                Id = m == null ? null : m.Id,
                 ChiSo = chiSo,
-                DoiHinh = m.ToDto(),
-                Dirty = m.Dirty,
-                Selected = m.Selected,
-                TheChien = m.TheChien,
+                DoiHinh = m == null ? null : m.ToDto(),
+                Dirty = m != null && m.Dirty,
+                Selected = m == null ? -1 : m.Selected,
+                TheChien = m != null && m.TheChien,
                 ChuaCoTrongFile = chuaCoTrongFile,
+                ThuVien = thuVien,
+                ThuVienBan = thuVienBan,
+                DauFile = dauFile,
             };
             try { return Wire.Serialize(p); }
             catch { return null; }          // gói hỏng thì thà mất phiên còn hơn làm sập cửa sổ Editor
         }
 
-        /// <summary>Mở lại một chuỗi đã gói. <c>null</c> với MỌI thứ không dùng được (rỗng, rác, thiếu
-        /// đội hình) — không bao giờ ném, vì hàm này chạy trong <c>OnEnable</c> của cửa sổ.</summary>
+        /// <summary>Ảnh chụp này có mang theo cả thư viện để khôi phục không.</summary>
+        public bool CoThuVien => ThuVien != null && ThuVien.Formations != null;
+
+        /// <summary>Từ lúc gói tới giờ, file trên đĩa có bị ai sửa TỪ BÊN NGOÀI không.
+        /// <para>Chỉ hỏi câu này khi ảnh chụp CÓ mang thư viện: không mang thì cũng chẳng có gì để đè
+        /// lên bản của người khác, mà hỏi thừa một câu là người dùng bắt đầu bấm bừa cho xong.</para></summary>
+        public bool FileDaDoiTuBenNgoai(string dauFileBayGio)
+            => CoThuVien && !string.Equals(DauFile ?? "", dauFileBayGio ?? "", StringComparison.Ordinal);
+
+        /// <summary>Mở lại một chuỗi đã gói. <c>null</c> với MỌI thứ không dùng được (rỗng, rác,
+        /// không có gì bên trong) — không bao giờ ném, vì hàm này chạy trong <c>OnEnable</c> của cửa sổ.
+        /// <para>Có THƯ VIỆN mà không có đội hình nào đang mở vẫn là ảnh chụp DÙNG ĐƯỢC: đó đúng là
+        /// ca vừa xoá đội hình cuối cùng — không còn gì để mở, nhưng lần xoá ấy vẫn chưa ra tới đĩa
+        /// và vẫn phải giữ.</para></summary>
         public static FormationEditSession Unpack(string s)
         {
             if (string.IsNullOrWhiteSpace(s)) return null;
             try
             {
                 var p = Wire.Deserialize<FormationEditSession>(s);
-                return p == null || p.DoiHinh == null ? null : p;
+                return p == null || (p.DoiHinh == null && !p.CoThuVien) ? null : p;
             }
             catch { return null; }
         }

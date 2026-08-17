@@ -305,6 +305,121 @@ namespace Ctxd.Tests
             Assert.Equal(FormationLoader.ToJson(lib1), FormationLoader.ToJson(lib2));
         }
 
+        // ---------- 4c. GÓI CẢ THƯ VIỆN ----------
+        //
+        //  Gói MỘT đội hình chỉ chữa được ca "cái đang nhìn". Thêm A, chuyển sang B, Unity biên dịch
+        //  lại → A bốc hơi KHÔNG MỘT LỜI. Ba nhánh dưới đây khoá cách chữa: file không đổi · file đã
+        //  đổi từ bên ngoài · nhiều đội hình mới chưa lưu cùng lúc.
+
+        static FormationLibraryDto LibDto(params string[] ids)
+        {
+            var lib = new FormationLibraryDto();
+            foreach (var id in ids)
+                lib.Formations.Add(new FormationDto { Id = id, Name = id, Cells = { Cell(0f, 0f, 0) } });
+            return lib;
+        }
+
+        [Fact]
+        public void Nhieu_Doi_Hinh_MOI_Chua_Luu_Cung_Luc_Deu_Song_Qua_Duoc()
+        {
+            // Thêm A, thêm B, đang mở B — rồi biên dịch lại. Trước đây A mất trắng vì ảnh chụp chỉ
+            // giữ ĐÚNG MỘT đội hình.
+            var lib = LibDto("hangngang", "canhcung");
+            var a = FormationLibraryEdit.ThemMoi(lib, "moi_a");
+            var b = FormationLibraryEdit.ThemMoi(lib, "moi_b");
+            var m = FormationEditModel.Open(b);
+            m.AddCell(3f, -1f, 2);
+
+            var p = FormationEditSession.Unpack(
+                FormationEditSession.Pack(m, lib.Formations.IndexOf(b), true, lib, true, "dau-file"));
+
+            Assert.True(p.CoThuVien);
+            Assert.True(p.ThuVienBan);
+            Assert.Equal(new[] { "hangngang", "canhcung", "moi_a", "moi_b" },
+                         p.ThuVien.Formations.Select(f => f.Id).ToArray());
+            Assert.Equal(a.Cells.Count, p.ThuVien.Formations[2].Cells.Count);   // A còn NGUYÊN nội dung
+            Assert.Equal(3, p.TimChoTrong(p.ThuVien.Formations));               // và vẫn mở đúng B
+            Assert.Equal(4, p.DungLaiMoHinh().Cells.Count);
+        }
+
+        [Fact]
+        public void File_KHONG_Doi_Thi_Khoi_Phuc_Binh_Thuong()
+        {
+            var lib = LibDto("a", "b");
+            var p = FormationEditSession.Unpack(
+                FormationEditSession.Pack(FormationEditModel.Open(lib.Formations[0]), 0, false, lib, true, "dau-luc-nap"));
+
+            Assert.False(p.FileDaDoiTuBenNgoai("dau-luc-nap"));
+        }
+
+        [Fact]
+        public void File_DA_DOI_Tu_Ben_Ngoai_Thi_PHAI_Bao_Xung_Dot()
+        {
+            // Server ghi đè, `git checkout`, hay người thứ hai cùng mở dự án. Lặng lẽ khôi phục rồi
+            // bấm Lưu là XOÁ VIỆC CỦA HỌ mà không ai hay.
+            var lib = LibDto("a", "b");
+            var p = FormationEditSession.Unpack(
+                FormationEditSession.Pack(FormationEditModel.Open(lib.Formations[0]), 0, false, lib, true, "dau-luc-nap"));
+
+            Assert.True(p.FileDaDoiTuBenNgoai("dau-KHAC-han"));
+            Assert.True(p.FileDaDoiTuBenNgoai(""));          // file biến mất cũng là "đã đổi"
+            // …nhưng bản sửa dở KHÔNG bị vứt: nơi gọi còn nguyên nó để hỏi người dùng.
+            Assert.Equal(2, p.ThuVien.Formations.Count);
+        }
+
+        [Fact]
+        public void Khong_Goi_Thu_Vien_Thi_KHONG_Hoi_Cau_Xung_Dot()
+        {
+            // Không có thư viện thì cũng chẳng có gì để đè lên bản của người khác. Hỏi thừa một câu
+            // là người dùng bắt đầu bấm bừa cho xong, rồi câu hỏi THẬT cũng bị bấm bừa nốt.
+            var p = FormationEditSession.Unpack(
+                FormationEditSession.Pack(FormationEditModel.Open(Dto(Cell(0f, 0f, 0))), 0));
+
+            Assert.False(p.CoThuVien);
+            Assert.False(p.FileDaDoiTuBenNgoai("dau-nao-cung-duoc"));
+        }
+
+        [Fact]
+        public void Xoa_Doi_Hinh_CUOI_CUNG_Van_Goi_Duoc_Du_Khong_Con_Gi_Dang_Mo()
+        {
+            // Không còn đội hình nào để mở, nhưng lần xoá ấy vẫn chưa ra tới đĩa. Trả null ở đây là
+            // người dùng biên dịch lại một cái thì thấy đội hình vừa xoá SỐNG LẠI.
+            var lib = LibDto("mot-minh");
+            FormationLibraryEdit.XoaTaiChiSo(lib, 0);
+
+            string s = FormationEditSession.Pack(null, -1, false, lib, true, "dau");
+            Assert.NotNull(s);
+
+            var p = FormationEditSession.Unpack(s);
+            Assert.NotNull(p);
+            Assert.True(p.CoThuVien);
+            Assert.Empty(p.ThuVien.Formations);
+            Assert.Null(p.DoiHinh);
+            Assert.Equal(-1, p.TimChoTrong(p.ThuVien.Formations));
+        }
+
+        [Fact]
+        public void Khong_Co_Ca_Mo_Hinh_Lan_Thu_Vien_Thi_Van_KHONG_Goi_Gi()
+        {
+            Assert.Null(FormationEditSession.Pack(null, -1, false, null, false, "dau"));
+        }
+
+        [Fact]
+        public void Thu_Vien_Goi_Roi_Mo_Lai_Giong_TUNG_KY_TU_Khi_Ghi_Ra_File()
+        {
+            // So bằng CHÍNH định dạng sẽ ghi ra đĩa: giống từng ký tự nghĩa là cả thư viện chui qua
+            // khe chuỗi ký tự mà không rơi mất trường nào.
+            var lib = LibDto("a", "b");
+            lib.Formations[1].Desc = "mô tả có dấu";
+            lib.Formations[1].NormalAtkMult = 1.25;
+            lib.Formations[1].FavouredTroops = new List<string> { "CungBinh" };
+            lib.Formations[1].Cells.Add(new FormationCellDto { X = 1f, EY = -0.5f, Row = 2, Neo = true, Troop = "KyBinh" });
+
+            var p = FormationEditSession.Unpack(FormationEditSession.Pack(null, -1, false, lib, true, "dau"));
+
+            Assert.Equal(FormationLoader.ToJson(lib), FormationLoader.ToJson(p.ThuVien));
+        }
+
         // ---------- 5. vòng tròn kín đúng như tab dùng ----------
 
         [Fact]

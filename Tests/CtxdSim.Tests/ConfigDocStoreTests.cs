@@ -31,6 +31,40 @@ namespace Ctxd.Tests
             public void Dispose() { try { Directory.Delete(Path, true); } catch { } }
         }
 
+        // ---------- 0. dấu nhận dạng file ----------
+        //
+        //  Trả lời đúng MỘT câu: "kể từ lúc tôi đọc file này, có ai sửa nó từ bên ngoài không?".
+        //  Sai ở đây thì cửa sổ khôi phục bản sửa dở rồi bấm Lưu là ĐÈ MẤT việc của người khác.
+
+        [Fact]
+        public void Dau_File_Doi_Khi_Noi_Dung_Doi()
+        {
+            using (var t = new TempDir())
+            {
+                File.WriteAllText(t.File("formations.json"), "{ \"Formations\": [] }");
+                string truoc = ConfigDocStore.DauFile(t.Path, "formations.json");
+                Assert.NotEqual("", truoc);
+                Assert.Equal(truoc, ConfigDocStore.DauFile(t.Path, "formations.json"));   // đọc lại: y nguyên
+
+                // Đổi ĐỘ DÀI chứ không chỉ nội dung: hai lần ghi liền nhau có thể rơi vào cùng một
+                // mốc thời gian trên hệ tệp thô hạt, và dấu này cố ý gộp cả độ dài để bịt khe đó.
+                File.WriteAllText(t.File("formations.json"), "{ \"Formations\": [ { \"Id\": \"a\" } ] }");
+                Assert.NotEqual(truoc, ConfigDocStore.DauFile(t.Path, "formations.json"));
+            }
+        }
+
+        [Fact]
+        public void Dau_File_Cua_Thu_Khong_Tra_Loi_Duoc_Thi_La_Chuoi_Rong()
+        {
+            using (var t = new TempDir())
+            {
+                Assert.Equal("", ConfigDocStore.DauFile(t.Path, "formations.json"));   // chưa có file
+                Assert.Equal("", ConfigDocStore.DauFile(t.Path, "../trom.json"));      // tên không hợp lệ
+                Assert.Equal("", ConfigDocStore.DauFile("", "formations.json"));
+                Assert.Equal("", ConfigDocStore.DauFile(null, "formations.json"));
+            }
+        }
+
         // ---------- 1. đọc ----------
 
         [Fact]

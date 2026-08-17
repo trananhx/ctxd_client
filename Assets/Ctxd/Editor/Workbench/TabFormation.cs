@@ -38,6 +38,15 @@ namespace Ctxd.EditorTools
         FormationLibraryDto _lib;
         string _loiNap = "", _loiLuu = "";
 
+        /// <summary>"Dấu" của formations.json ở lần ta ĐỌC (hoặc GHI) gần nhất — xem
+        /// <see cref="ConfigDocStore.DauFile"/>. Là thứ duy nhất cho biết có ai sửa file từ bên
+        /// ngoài trong lúc Unity biên dịch lại hay không.</summary>
+        string _dauFileLucNap = "";
+
+        /// <summary>Ảnh chụp phiên KHÔNG áp được vì file đã bị sửa từ bên ngoài — đang chờ người
+        /// dùng chọn một trong hai đường. Khác null nghĩa là khung xung đột đang hiện.</summary>
+        FormationEditSession _phienXungDot;
+
         int _iDoiHinh = -1;
         FormationEditModel _mh;
 
@@ -85,7 +94,7 @@ namespace Ctxd.EditorTools
         /// <summary>Việc sửa cả THƯ VIỆN mà người dùng vừa bấm. Cũng để dành tới cuối
         /// <see cref="Draw"/> và cùng một lý do với <see cref="_xinMo"/>, cộng một lý do nữa: ba
         /// việc này đổi số phần tử của danh sách, mà vòng lặp vẽ danh sách đang chạy dở.</summary>
-        enum Lenh { Khong, Them, NhanBan, Xoa, DoiId }
+        enum Lenh { Khong, Them, NhanBan, Xoa, DoiId, GiuBanDia, DungBanSuaDo }
 
         Lenh _xinLenh;
 
@@ -136,6 +145,9 @@ namespace Ctxd.EditorTools
             _lib = tam;
             _thuVienBan = false;
             _chuaRaDia.Clear();                 // vừa ghi xong: KHÔNG còn cái nào "chưa ra tới đĩa"
+            // File vừa đổi — do CHÍNH TA. Không cập nhật dấu thì lần biên dịch lại kế tiếp sẽ tưởng
+            // người khác vừa sửa file và hỏi một câu xung đột hoàn toàn vô cớ.
+            _dauFileLucNap = ConfigDocStore.DauFile(_dir, FormationLoader.FileName);
             if (_mh != null) _mh.MarkSaved();   // KHÔNG nạp lại: nạp lại là quét sạch ngăn xếp hoàn tác
             _loiLuu = "";
             return true;
@@ -166,7 +178,13 @@ namespace Ctxd.EditorTools
         //  Không gói lại thì người dùng xếp quân hai mươi phút, sực nhớ sửa một dòng C#, quay lại
         //  thấy sân trống — và KHÔNG MỘT LỜI báo là vừa mất cái gì.
 
-        public string LuuPhien() => FormationEditSession.Pack(_mh, _iDoiHinh, DoiHinhDangMoChuaRaDia);
+        /// <summary>Gói việc đang làm dở. Gói CẢ THƯ VIỆN khi nó còn thay đổi chưa lưu — nếu chỉ gói
+        /// đội hình đang mở thì "thêm A, chuyển sang B, Unity biên dịch lại" là A bốc hơi không một
+        /// lời. Thư viện SẠCH thì không gói (đọc lại từ đĩa ra đúng thế), và nhờ vậy cũng không có
+        /// cớ gì để hỏi câu xung đột khi người dùng chẳng có gì chưa lưu.</summary>
+        public string LuuPhien()
+            => FormationEditSession.Pack(_mh, _iDoiHinh, DoiHinhDangMoChuaRaDia,
+                                         _thuVienBan ? _lib : null, _thuVienBan, _dauFileLucNap);
 
         /// <summary>Đội hình ĐANG MỞ có phải thứ vừa tạo mà chưa hề ghi ra đĩa không. Đây là mảnh
         /// tin duy nhất giúp lần khôi phục sau phân biệt "đội hình mới chưa lưu" với "đội hình bị
@@ -188,6 +206,21 @@ namespace Ctxd.EditorTools
             var p = FormationEditSession.Unpack(_phienCho);
             _phienCho = null;
             if (p == null || _lib == null) return;
+
+            // ── Ảnh chụp có mang CẢ THƯ VIỆN: đây là đường chính kể từ khi gói cả thư viện ──
+            if (p.CoThuVien)
+            {
+                if (p.FileDaDoiTuBenNgoai(_dauFileLucNap))
+                {
+                    // Trong lúc Unity biên dịch lại, formations.json trên đĩa ĐÃ ĐỔI (server ghi đè,
+                    // git checkout, hay người thứ hai). Đè bản sửa dở lên đó là xoá việc của họ
+                    // trong im lặng. Giữ nguyên bản VỪA ĐỌC TỪ ĐĨA và để người dùng tự chọn.
+                    _phienXungDot = p;
+                    return;
+                }
+                ApThuVienTuPhien(p, false);
+                return;
+            }
 
             bool vuaTao = false;
             int i = p.TimChoTrong(_lib.Formations);
@@ -225,6 +258,35 @@ namespace Ctxd.EditorTools
                               + "Hoàn tác bắt đầu lại từ đây.";
         }
 
+        /// <summary>Lấy CẢ THƯ VIỆN từ ảnh chụp phiên làm thư viện đang sửa, rồi mở lại đúng đội hình
+        /// dở dang. <paramref name="deLenBanDia"/> = người dùng CHỦ ĐỘNG chọn đè lên bản trên đĩa
+        /// (chỉ khung xung đột mới truyền true) — câu cảnh báo phải nói khác hẳn, vì đó là lúc thao
+        /// tác Lưu tiếp theo sẽ xoá việc của người khác.</summary>
+        void ApThuVienTuPhien(FormationEditSession p, bool deLenBanDia)
+        {
+            _lib = p.ThuVien;
+            _thuVienBan = p.ThuVienBan;
+            _chuaRaDia.Clear();
+
+            int i = p.TimChoTrong(_lib.Formations);
+            _iDoiHinh = i;
+            _mh = i < 0 || p.DoiHinh == null ? null : p.DungLaiMoHinh();
+            // Giữ lại "cái đang mở là đội hình mới" để lần biên dịch lại KẾ TIẾP vẫn còn chốt chặn
+            // chống rơi-về-chỉ-số (xem FormationEditSession.ChuaCoTrongFile).
+            if (i >= 0 && p.ChuaCoTrongFile) _chuaRaDia.Add(_lib.Formations[i]);
+            DongBoOSuaId();
+
+            int soDoiHinh = _lib.Formations.Count;
+            _canhBaoPhien = deLenBanDia
+                ? $"Bạn đã chọn DÙNG LẠI bản sửa dở ({soDoiHinh} đội hình). Bản trên đĩa đang KHÁC — "
+                + "lần bấm Lưu tới sẽ ĐÈ LÊN nó (bản cũ vẫn còn ở file .bak cạnh đó). Muốn quay lại "
+                + "bản trên đĩa thì bấm \"Thử nạp lại\" trước khi Lưu."
+                : $"Unity vừa biên dịch lại script. Toàn bộ thư viện đang sửa ({soDoiHinh} đội hình, "
+                + "gồm cả những đội hình vừa thêm chưa lưu) đã được khôi phục và vẫn đang ở trạng thái "
+                + "CHƯA LƯU — bấm Lưu mới ra tới đĩa. Riêng LỊCH SỬ HOÀN TÁC thì không giữ qua được, "
+                + "nút Hoàn tác bắt đầu lại từ đây.";
+        }
+
         // ── Vẽ ───────────────────────────────────────────────────────────────────
 
         public void Draw(CtxdWorkbench w)
@@ -239,6 +301,8 @@ namespace Ctxd.EditorTools
                 EditorGUILayout.HelpBox(_canhBaoPhien, MessageType.Warning);
                 if (GUILayout.Button("Đã hiểu", GUILayout.Width(90f))) _canhBaoPhien = null;
             }
+
+            VeKhungXungDot();
 
             if (_lib == null)
             {
@@ -293,6 +357,18 @@ namespace Ctxd.EditorTools
                 case Lenh.NhanBan: NhanBanDoiHinh(); return;
                 case Lenh.Xoa:     XoaDoiHinh();     return;
                 case Lenh.DoiId:   ApDoiId();        return;
+
+                case Lenh.GiuBanDia:
+                    // Bỏ bản sửa dở: đúng thứ người dùng vừa CHỌN, nên không hỏi lại lần nữa.
+                    _phienXungDot = null;
+                    _canhBaoPhien = "Đã bỏ bản sửa dở và giữ nguyên bản trên đĩa.";
+                    return;
+
+                case Lenh.DungBanSuaDo:
+                    var p = _phienXungDot;
+                    _phienXungDot = null;
+                    if (p != null) ApThuVienTuPhien(p, true);
+                    return;
             }
         }
 
@@ -467,6 +543,36 @@ namespace Ctxd.EditorTools
             }
 
             EditorGUILayout.EndVertical();
+        }
+
+        /// <summary>
+        /// Khung XUNG ĐỘT: bản sửa dở giữ được qua lần biên dịch lại, nhưng file trên đĩa đã bị đổi
+        /// từ bên ngoài trong lúc đó. Hiện RÕ hai đường và để người dùng chọn — công cụ không được
+        /// tự quyết hộ, vì cả hai đường đều xoá việc của một bên.
+        /// <para>Đang hiện khung này thì thứ trên màn hình là BẢN TRÊN ĐĨA (đường an toàn), còn bản
+        /// sửa dở nằm chờ trong <see cref="_phienXungDot"/> chứ không bị vứt.</para></summary>
+        void VeKhungXungDot()
+        {
+            if (_phienXungDot == null) return;
+
+            EditorGUILayout.Space(4f);
+            EditorGUILayout.HelpBox(
+                "XUNG ĐỘT: trong lúc Unity biên dịch lại, file formations.json trên đĩa đã bị SỬA TỪ BÊN "
+                + "NGOÀI (server ghi đè, git checkout, hay ai đó mở cùng dự án).\n\n"
+                + $"• Bản TRÊN ĐĨA: {(_lib == null ? 0 : _lib.Formations.Count)} đội hình — đang hiện trên màn hình.\n"
+                + $"• Bản SỬA DỞ của bạn: {_phienXungDot.ThuVien.Formations.Count} đội hình — đã giữ lại, CHƯA mất.\n\n"
+                + "Công cụ KHÔNG tự chọn hộ: đường nào cũng bỏ đi việc của một bên.",
+                MessageType.Warning);
+
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button(new GUIContent("Giữ bản trên đĩa",
+                    "Bỏ bản sửa dở, dùng thứ đang có trên đĩa."), GUILayout.Width(150f)))
+                _xinLenh = Lenh.GiuBanDia;
+            if (GUILayout.Button(new GUIContent("Dùng lại bản sửa dở của tôi",
+                    "Khôi phục thư viện bạn đang sửa. Lần bấm Lưu tới sẽ ĐÈ lên bản trên đĩa."),
+                    GUILayout.Width(220f)))
+                _xinLenh = Lenh.DungBanSuaDo;
+            EditorGUILayout.EndHorizontal();
         }
 
         /// <summary>Hàng nút của thư viện. Không có nó thì cột này chỉ để NGẮM: không tạo được đội
@@ -947,7 +1053,10 @@ namespace Ctxd.EditorTools
             _loiLuu = "";
             _thuVienBan = false;                 // vừa đọc từ đĩa: RAM và đĩa đang bằng nhau
             _chuaRaDia.Clear();
+            _phienXungDot = null;
             _lib = ConfigDocStore.ReadFormations(dir, out _loiNap);
+            // Chụp dấu NGAY SAU khi đọc, để lần khôi phục sau còn biết file có bị ai đụng vào không.
+            _dauFileLucNap = ConfigDocStore.DauFile(dir, FormationLoader.FileName);
             if (_lib != null && _lib.Formations.Count > 0) MoDoiHinh(0);
             ApPhienDaCat();          // đè lên đội hình mặc định ở trên nếu có việc đang làm dở
         }
