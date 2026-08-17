@@ -117,3 +117,7 @@ Assets/Testing.meta
 
 # Sao lưu lệnh `genformations` tạo trước khi ghi đè file cấu hình
 Server/data/*.bak
+
+# Bộ kiểm biên dịch mã Editor: chỉ là lưới an toàn lúc phát triển, không sinh sản phẩm
+Tools/EditorCompileCheck/bin/
+Tools/EditorCompileCheck/obj/
