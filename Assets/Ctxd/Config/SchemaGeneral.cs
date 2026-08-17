@@ -55,7 +55,9 @@ namespace Ctxd.Config
                 Desc = "Lì đòn (韧性) — KHÔNG dính gì tới tinh thần hay sĩ khí. Đây là một XÁC SUẤT ghi theo tỉ lệ 0–1: " +
                        "0.1 nghĩa là 10% số lần bị trúng chiến pháp, sát thương nhận vào bị CHIA ĐÔI. " +
                        "Chỉ đỡ CHIẾN PHÁP, hoàn toàn không đỡ đòn đánh thường. Khai quá 1.0 cũng chỉ tính là 1.0 " +
-                       "(tức lần nào cũng đỡ). Đây là chỉ số thủ mạnh nhất game trước các tướng mạnh về chiến pháp." });
+                       "(tức lần nào cũng đỡ). VÀ NÓ KHÔNG ĐỠ ĐƯỢC ĐÒN THỨC TỈNH: chiến pháp thức tỉnh xuyên thẳng " +
+                       "qua, bỏ qua cả phòng thủ lẫn lì đòn — đừng trông vào chỉ số này để chặn tướng thức tỉnh. " +
+                       "Với chiến pháp thường thì đây là chỉ số thủ mạnh nhất game." });
             g.Fields.Add(new FieldSpec { Name = "TroopCapacity", Kind = FieldKind.Int, Default = "3800",
                 Desc = "TỔNG quân số của tướng. Đây chính là MÁU: quân chết hết là tướng thua. Con số này được " +
                        "chia cho các ô/nhóm trong đội hình, nên tăng nó là tăng độ dai của toàn bộ đội quân." });

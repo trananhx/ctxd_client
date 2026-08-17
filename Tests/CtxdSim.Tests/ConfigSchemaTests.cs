@@ -181,17 +181,42 @@ namespace Ctxd.Tests
         {
             // Chống trôi enum: ai APPEND giá trị mới vào enum (đã xảy ra với TacticEffectKind.Fire)
             // mà quên cập nhật bảng thì test này ĐỎ — không phải chờ người soát bắt bằng mắt.
+            // Allowed và EnumType đi LIỀN NHAU cả hai chiều: khai một cái mà quên cái kia cũng ĐỎ,
+            // nếu không thì trường List/Map chứa tên enum bỏ trống Allowed sẽ lọt lưới trong im lặng.
             int soTruongDaChot = 0;
             foreach (var t in ConfigSchema.All)
                 foreach (var f in t.Fields)
                 {
-                    if (f.Allowed == null) continue;
+                    if (f.Allowed == null && f.EnumType == null) continue;
                     Assert.True(f.EnumType != null, $"{t.Id}.{f.Name} khai Allowed nhưng không khai EnumType");
+                    Assert.True(f.Allowed != null, $"{t.Id}.{f.Name} khai EnumType nhưng không khai Allowed");
                     Assert.True(f.EnumType.IsEnum, $"{t.Id}.{f.Name}: EnumType '{f.EnumType.Name}' không phải enum");
                     Assert.Equal(System.Enum.GetNames(f.EnumType), f.Allowed);
                     soTruongDaChot++;
                 }
-            Assert.True(soTruongDaChot >= 15, $"chỉ chốt được {soTruongDaChot} trường có Allowed — nghi bảng bị hụt");
+            Assert.True(soTruongDaChot >= 20, $"chỉ chốt được {soTruongDaChot} trường có Allowed — nghi bảng bị hụt");
+        }
+
+        [Fact]
+        public void Truong_List_Map_Chua_Ten_Enum_Khong_Duoc_Bo_Trong_Allowed()
+        {
+            // Chốt chặn tường minh cho SÁU trường List/Map mà giá trị bên trong là TÊN ENUM.
+            // Chúng không phải Kind = Enum nên không bị luật enum thường bắt, mà đây lại đúng là
+            // chỗ hay gõ sai nhất ("BoBinh"). Xoá Allowed/EnumType khỏi bất kỳ trường nào là ĐỎ.
+            var batBuoc = new[]
+            {
+                ("formation", "FavouredTroops"), ("general", "Formation"), ("general", "RowShapes"),
+                ("general", "TerrainBonus"),     ("general", "CounterVsTroop"), ("rulestep", "TroopFilter"),
+            };
+            foreach (var (bang, truong) in batBuoc)
+            {
+                var f = ConfigSchema.Get(bang).Field(truong);
+                Assert.True(f != null, $"{bang}.{truong} biến mất khỏi bảng");
+                Assert.True(f.Kind == FieldKind.List || f.Kind == FieldKind.Map,
+                    $"{bang}.{truong} nay là {f.Kind} — xem lại danh sách chốt này");
+                Assert.True(f.EnumType != null && f.Allowed != null,
+                    $"{bang}.{truong} chứa tên enum nhưng bỏ trống Allowed/EnumType — người config gõ sai sẽ không ai bắt");
+            }
         }
 
         [Fact]

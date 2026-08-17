@@ -69,7 +69,10 @@ namespace Ctxd.Config
                 Desc = "Hệ số mạnh yếu dùng RIÊNG khi đã thức tỉnh, thay cho Power. Để 0 nghĩa là tự lấy Power nhân đôi. " +
                        "Không thức tỉnh thì trường này không có tác dụng gì." });
             t.Fields.Add(new FieldSpec { Name = "ConfusionTurns", Kind = FieldKind.Int, Default = "1",
-                Desc = "Số hiệp địch bị HỖN LOẠN (đánh lung tung, mất lượt). Chỉ dùng khi Kind = \"Confusion\"." });
+                Desc = "Số hiệp địch bị HỖN LOẠN. Hỗn loạn làm ĐÚNG MỘT VIỆC: khoá chiến pháp, địch không thi triển " +
+                       "được trong ngần ấy hiệp. Nó KHÔNG làm quân đánh lung tung và KHÔNG làm mất lượt — địch vẫn " +
+                       "đánh thường bình thường, vẫn nhắm đúng mục tiêu, chỉ là không ra chiêu được. " +
+                       "Khai 1 = địch câm chiêu 1 hiệp. Chỉ dùng khi Kind = \"Confusion\"." });
             t.Fields.Add(new FieldSpec { Name = "PushbackTroops", Kind = FieldKind.Int, Default = "0",
                 Desc = "Số quân bị thổi bay THÊM ngoài sát thương thường, khi Kind = \"Pushback\". Địch né được đòn " +
                        "thì không mất quân nào. Đây là con số quân TUYỆT ĐỐI, không phải phần trăm." });
@@ -173,7 +176,8 @@ namespace Ctxd.Config
                 Desc = "Tỉ lệ quân còn lại sau đòn, ghi 0–1 — CHỈ dùng khi Action = \"SetToHpPct\". " +
                        "Đặt 0.01 để vắt kiệt địch xuống sát mức chết mà chưa giết hẳn." });
             s.Fields.Add(new FieldSpec { Name = "ConfuseTurns", Kind = FieldKind.Int, Default = "1",
-                Desc = "Số hiệp gây hỗn loạn — CHỈ dùng khi Action = \"Confuse\"." });
+                Desc = "Số hiệp gây hỗn loạn — CHỈ dùng khi Action = \"Confuse\". Cũng như ở chiến pháp đúc sẵn, " +
+                       "hỗn loạn chỉ KHOÁ CHIẾN PHÁP của mục tiêu: nó vẫn đánh thường đúng mục tiêu, không mất lượt." });
             s.Fields.Add(new FieldSpec { Name = "PushbackTroops", Kind = FieldKind.Int, Default = "0",
                 Desc = "Số quân bị thổi bay — CHỈ dùng khi Action = \"Pushback\". Là con số quân TUYỆT ĐỐI, " +
                        "không phải phần trăm, và được rải theo Dist." });
