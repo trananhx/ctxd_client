@@ -16,6 +16,7 @@
   <ItemGroup>
     <!-- Compile the shared, UnityEngine-free simulation source directly (same pattern the Server project uses). -->
     <Compile Include="..\..\Assets\Ctxd\Battle\Sim\**\*.cs" />
+    <Compile Include="..\..\Assets\Ctxd\Config\**\*.cs" />
     <Compile Include="..\..\Server\BattleSession.cs" />
     <Compile Include="..\..\Server\ScenarioLoader.cs" />
     <Compile Include="..\..\Server\FormationLoader.cs" />
