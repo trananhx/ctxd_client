@@ -109,7 +109,7 @@ khắc chế binh chủng…).
 | `EX` | số | bỏ trống = dùng `X` | `X` khi **giáp lá cà** |
 | `EY` | số | bỏ trống = dùng `Y` | `Y` khi **giáp lá cà** |
 | `Row` | số nguyên | `0` | **Hàng logic** cho luật đánh (mục 1.1) |
-| `Neo` | đúng/sai | `false` | `true` → `X`/`Y` là **toạ độ tuyệt đối**, ô đứng ngoài đội hình chính (bên hông), **luôn ở thế giao tranh**, và không chiếm chỗ trong hàng ngũ. Đây là cách làm "cánh trái / cánh phải" |
+| `Neo` | đúng/sai | `false` | `true` → `X`/`Y` là **toạ độ tuyệt đối**: ô đứng chết một CHỖ trên sân (thường là bên hông đội hình chính), không bị đẩy tới lui khi các hàng dồn lên, và luôn được vẽ ở tư thế đã áp sát. Đây là cách làm "cánh trái / cánh phải". **Chỉ đổi CHỖ ĐỨNG, không đổi luật đánh:** ô `Neo` vẫn thuộc `Row` của nó y như mọi ô khác — vẫn xáp trận, chịu đòn và chết theo đúng lượt của hàng đó, dù trông nó đứng tách hẳn ra ngoài |
 | `Troop` | chữ | binh chủng của tướng | `KyBinh` · `ThuongBinh` · `CungBinh` · `ChienXa` · `MuuSi` — **chỉ 5 giá trị này** |
 | `VisualId` | chữ | theo binh chủng | Chỉ định art cụ thể (`UnitVisualDefinition.unitId`), ví dụ `"43"` |
 | `Scale` | số | `0` → `1×` | Phóng to hình, nhân lên cỡ chung của sân. `1.5` = to gấp rưỡi |
@@ -202,6 +202,50 @@ Cách xem cảnh báo: chúng in ra **cửa sổ console của server**, ngay l�
 đều bắt đầu bằng `[server] cảnh báo:`. Vào trận xong mà thấy đội hình lạ thì việc đầu tiên
 là cuộn console lên đọc.
 
+### 4.1 Lệnh `validate` — bắt máy dò hộ, không cần vào trận
+
+Bảng bẫy ở trên là để **tự** nhận ra. Có một lệnh **tự dò giúp bạn**, quét sạch mọi file
+trong `Server/data/` chỉ trong một giây:
+
+```
+dotnet run --project Server/CtxdServer.csproj -c Release -- validate
+```
+
+Không cần mở game, không cần vào trận. Nó đọc thẳng các file JSON và in ra **từng chỗ sai,
+mỗi chỗ một dòng**, gồm: tên file, đường dẫn tới đúng ô đang sai, chuyện gì sẽ xảy ra, và
+**đoán xem bạn định gõ gì**. Ví dụ một lần chạy có lỗi:
+
+```
+  [LỖI] roster.json:Generals[0].Trooop — 'Trooop' không phải trường của Tướng — Newtonsoft
+  vứt khoá lạ đi trong im lặng, nên thứ bạn vừa khai KHÔNG hề tới được trận đánh. (ý bạn là Troop?)
+
+  [cảnh báo] stages.json:Stages[0](stage_khanhvang).EnemyCount — thẻ màn khoe 99 tướng địch
+  nhưng trận thật có 3 — con số này gõ tay, KHÔNG tự đếm từ file kịch bản.
+
+Tổng kết: 4 lỗi, 3 cảnh báo.
+```
+
+Sạch thì nó nói thẳng: `Không phát hiện lỗi nào trong '...\Server\data'. Dữ liệu config SẠCH.`
+
+**Đọc kết quả:**
+
+- **LỖI** — game sẽ chạy **sai** (hoặc không chạy). Phải sửa.
+- **cảnh báo** — trận vẫn đánh được, nhưng có chỗ đang **nói dối người chơi** (ví dụ thẻ màn
+  khoe 99 tướng địch mà trận thật chỉ có 3), hoặc bạn khai một thứ mà game **bỏ qua**.
+
+**Điều đáng giá nhất: nó bắt được lỗi gõ sai TÊN TRƯỜNG** — thứ mà game vốn **nuốt im lặng**.
+Gõ `"Trooop"` thay vì `"Troop"`, hay `"Cels"` thay vì `"Cells"`, thì game **không hề báo gì**:
+nó lặng lẽ vứt cái khoá lạ ấy đi và chạy tiếp với giá trị mặc định. Bạn đinh ninh vừa đổi
+binh chủng xong, vào trận thấy y như cũ, và không có một dòng nào nói vì sao. Lệnh này nói
+thẳng ra, kèm câu *"ý bạn là Troop?"*.
+
+Nó cũng bắt: giá trị enum gõ sai (`"BoBinh"`), `FormationId` trỏ vào đội hình không tồn tại,
+`VisualId` không có trong kho art, `Id` bị trùng, thiếu trường bắt buộc, màn chơi không có
+file kịch bản, số khai thành chữ, và thẻ màn lệch với trận thật.
+
+**Nên chạy lệnh này mỗi lần sửa xong file config, trước khi vào game.** Nếu bạn có dựng quy
+trình tự động: lệnh trả mã thoát khác `0` khi có LỖI, và `0` khi sạch hoặc chỉ có cảnh báo.
+
 ---
 
 ## 5. Hạn chế đã biết
@@ -248,7 +292,11 @@ dotnet run --project Server/CtxdServer.csproj -c Release -- genformations
 
 - **Tra cứu TẤT CẢ trường config** (không riêng đội hình — cả tướng, chiến pháp, màn chơi…):
   **[config-reference.md](config-reference.md)**. Tài liệu này dạy CÁCH LÀM có ví dụ; file kia
-  là bảng tra CHÍNH XÁC từng trường, sinh tự động nên luôn khớp mã nguồn.
+  là bảng tra CHÍNH XÁC từng trường, sinh tự động nên luôn khớp mã nguồn — và đó không phải
+  lời hứa suông: có một test mở đúng file `.md` đã commit ra so với mã nguồn, lệch một chữ là
+  bộ test **đỏ** kèm câu bảo chạy lại `gendocs`.
+- **Soát lỗi dữ liệu config**: mục [4.1](#41-lệnh-validate--bắt-máy-dò-hộ-không-cần-vào-trận) —
+  một lệnh quét sạch `Server/data/`, bắt được cả lỗi gõ sai tên trường mà game vốn nuốt im lặng.
 - Bản thiết kế đầy đủ (có phần bối cảnh và bộ công cụ Unity **chưa làm**):
   `docs/superpowers/specs/2026-08-16-config-workbench-design.md`
 - Mã nguồn đọc file: `Server/FormationLoader.cs` · nối vào tướng: `Server/ScenarioLoader.cs`

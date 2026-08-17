@@ -15,6 +15,7 @@ namespace Ctxd.Server
     ///   client             — connect to a running server and drive a scripted battle (manual e2e check).
     ///   genformations      — sinh lại 4 preset vào data/formations.json (ĐÈ bản cùng Id, có .bak).
     ///   gendocs            — sinh docs/config-reference.md từ ConfigSchema (bảng mô tả 106 trường).
+    ///   validate           — soát lỗi mọi file trong Server/data/ và in ra chỗ sai. Thoát != 0 nếu có LỖI.
     /// </summary>
     public static class Program
     {
@@ -27,8 +28,135 @@ namespace Ctxd.Server
                 case "client":       return TestClient();
                 case "genformations": return GenFormations();
                 case "gendocs":      return GenDocs();
+                case "validate":     return Validate();
                 default:             new TcpServer().Run(); return 0;
             }
+        }
+
+        /// <summary>Số file JSON hỏng cú pháp gặp trong lượt <see cref="Validate"/>. Đếm riêng khỏi
+        /// danh sách phát hiện: file không đọc nổi thì không soát được nội dung, nhưng vẫn phải làm
+        /// lệnh thoát khác 0 — bảo "sạch" cho một file không nạp được là nói dối.</summary>
+        private static int _fileHong;
+
+        /// <summary>
+        /// Soát toàn bộ dữ liệu config trong Server/data/ rồi in ra từng chỗ sai. Đây là ĐƯỜNG GỌI DUY
+        /// NHẤT tới <see cref="Ctxd.Config.ConfigValidator"/> cho người được bàn giao: tab Editor trong
+        /// Unity là kế hoạch sau, nên không có lệnh này thì thứ giá trị nhất của bộ công cụ nằm im.
+        /// <para>Đọc JSON THÔ chứ không qua DTO — xem lý do ở đầu <see cref="Ctxd.Config.ValidationInput"/>:
+        /// khoá gõ sai bốc hơi ngay lúc nạp, nhìn qua DTO thì không còn gì để soát.</para>
+        /// <para>Thoát khác 0 khi có phát hiện mức LỖI (cảnh báo thì vẫn 0) — để sau này cắm vào quy
+        /// trình tự động được mà không phải đọc chữ.</para>
+        /// </summary>
+        private static int Validate()
+        {
+            _fileHong = 0;
+            string dir = ScenarioLoader.ResolveDataDir();
+            Console.WriteLine($"[soát lỗi] đọc dữ liệu config trong '{dir}'");
+            if (!Directory.Exists(dir))
+            {
+                Console.WriteLine($"[soát lỗi] KHÔNG thấy thư mục dữ liệu '{dir}' — không có gì để soát.");
+                return 1;
+            }
+
+            var input = new Ctxd.Config.ValidationInput
+            {
+                Roster = DocJson(dir, "roster.json"),
+                Formations = DocJson(dir, "formations.json"),
+                Stages = DocJson(dir, "stages.json"),
+                KnownVisualIds = KhoNgoaiHinh(dir),
+                KnownStageFiles = new HashSet<string>(),
+            };
+
+            // Mọi *.json còn lại là một kịch bản trận đánh, tên file chính là Id màn.
+            var tenKichBan = new List<string>();
+            foreach (var f in Directory.GetFiles(dir, "*.json"))
+            {
+                if (!string.Equals(Path.GetExtension(f), ".json", StringComparison.OrdinalIgnoreCase))
+                    continue;   // GetFiles("*.json") trên Windows còn vớ cả tên 8.3
+                string id = Path.GetFileNameWithoutExtension(f);
+                if (id == "roster" || id == "formations" || id == "stages") continue;
+                input.KnownStageFiles.Add(id);
+                try { input.Scenarios[id] = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(f)); }
+                catch (Exception e)
+                {
+                    // File hỏng cú pháp: nói ngay và đi tiếp, chứ đừng để một dấu phẩy thừa làm câm
+                    // cả lượt soát — người dùng cần thấy HẾT chỗ sai trong một lần chạy.
+                    Console.WriteLine($"[soát lỗi] '{Path.GetFileName(f)}' KHÔNG đọc được (lỗi cú pháp JSON): {e.Message}");
+                    _fileHong++;
+                    continue;
+                }
+                tenKichBan.Add(id);
+            }
+            Console.WriteLine($"[soát lỗi] roster.json {Co(input.Roster)} · formations.json {Co(input.Formations)}"
+                              + $" · stages.json {Co(input.Stages)} · {tenKichBan.Count} kịch bản: {IdList(tenKichBan)}");
+            Console.WriteLine(input.KnownVisualIds == null
+                ? "[soát lỗi] không thấy kho ngoại hình (Assets/Ctxd/Sample/Visuals) — BỎ QUA kiểm VisualId."
+                : $"[soát lỗi] kho ngoại hình: {input.KnownVisualIds.Count} mã hình.");
+            Console.WriteLine();
+
+            var issues = Ctxd.Config.ConfigValidator.Validate(input);
+
+            int loi = 0, canhBao = 0;
+            string fileTruoc = null;
+            foreach (var i in issues)
+            {
+                if (i.Level == Ctxd.Config.IssueLevel.Error) loi++; else canhBao++;
+                // Một dòng trắng mỗi khi sang file khác — danh sách dài mà dính liền thì không ai đọc nổi.
+                if (fileTruoc != null && fileTruoc != i.File) Console.WriteLine();
+                fileTruoc = i.File;
+                Console.WriteLine("  " + i);
+            }
+
+            if (issues.Count == 0 && _fileHong == 0)
+            {
+                Console.WriteLine($"Không phát hiện lỗi nào trong '{dir}'. Dữ liệu config SẠCH.");
+                return 0;
+            }
+
+            Console.WriteLine();
+            Console.WriteLine($"Tổng kết: {loi} lỗi, {canhBao} cảnh báo"
+                              + (_fileHong > 0 ? $", và {_fileHong} file không đọc được." : "."));
+            Console.WriteLine(loi + _fileHong > 0
+                ? "  LỖI là chỗ game nuốt im lặng rồi chạy sai — phải sửa. Sửa xong chạy lại lệnh này."
+                : "  Chỉ có cảnh báo: trận vẫn đánh được, nhưng có chỗ đang nói dối người chơi.");
+            return loi + _fileHong > 0 ? 1 : 0;
+        }
+
+        private static string Co(Newtonsoft.Json.Linq.JObject o) => o == null ? "KHÔNG có" : "có";
+
+        private static Newtonsoft.Json.Linq.JObject DocJson(string dir, string ten)
+        {
+            string p = Path.Combine(dir, ten);
+            if (!File.Exists(p))
+            {
+                Console.WriteLine($"[soát lỗi] không thấy '{ten}' trong thư mục dữ liệu — bỏ qua file này.");
+                return null;
+            }
+            try { return Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(p)); }
+            catch (Exception e)
+            {
+                Console.WriteLine($"[soát lỗi] '{ten}' KHÔNG đọc được (lỗi cú pháp JSON): {e.Message}");
+                _fileHong++;
+                return null;
+            }
+        }
+
+        /// <summary>Kho ngoại hình thật: Assets/Ctxd/Sample/Visuals/unit_&lt;id&gt;.asset. Thư mục dữ liệu
+        /// là &lt;gốc&gt;/Server/data nên lùi hai cấp là về gốc repo.
+        /// <para>Trả null khi không thấy kho — đúng quy ước của <see cref="Ctxd.Config.ValidationInput.KnownVisualIds"/>:
+        /// null là "KHÔNG BIẾT, bỏ qua kiểm", chứ không phải "kho rỗng". Chạy tách rời repo mà kêu mọi
+        /// VisualId là hỏng thì kêu oan toàn bộ.</para></summary>
+        private static HashSet<string> KhoNgoaiHinh(string dataDir)
+        {
+            var goc = Directory.GetParent(dataDir)?.Parent;
+            if (goc == null) return null;
+            string vdir = Path.Combine(goc.FullName, "Assets", "Ctxd", "Sample", "Visuals");
+            if (!Directory.Exists(vdir)) return null;
+
+            var ids = new HashSet<string>();
+            foreach (var f in Directory.GetFiles(vdir, "unit_*.asset"))
+                ids.Add(Path.GetFileNameWithoutExtension(f).Substring("unit_".Length));
+            return ids;
         }
 
         /// <summary>
