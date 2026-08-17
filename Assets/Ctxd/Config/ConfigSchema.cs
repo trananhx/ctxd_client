@@ -79,7 +79,13 @@ namespace Ctxd.Config
     public static class ConfigSchema
     {
         private static readonly List<TypeSpec> _all = new List<TypeSpec>();
-        private static bool _loaded;
+        private static readonly object _khoa = new object();
+        /// <summary>Đã nạp XONG. <c>volatile</c> vì nó được đọc ngoài khoá: nếu không, luồng khác có
+        /// thể thấy cờ bật lên TRƯỚC khi thấy nội dung <see cref="_all"/> vừa được ghi.</summary>
+        private static volatile bool _loaded;
+        /// <summary>ĐANG nạp dở. Chỉ để chặn đệ quy trên CÙNG một luồng — tách hẳn khỏi
+        /// <see cref="_loaded"/>, xem ghi chú ở <see cref="EnsureLoaded"/>.</summary>
+        private static bool _dangNap;
 
         public static IReadOnlyList<TypeSpec> All { get { EnsureLoaded(); return _all; } }
 
@@ -95,21 +101,37 @@ namespace Ctxd.Config
         public static void Register(TypeSpec spec)
         {
             if (spec == null || string.IsNullOrEmpty(spec.Id)) return;
-            for (int i = 0; i < _all.Count; i++)
-                if (string.Equals(_all[i].Id, spec.Id, StringComparison.OrdinalIgnoreCase)) { _all[i] = spec; return; }
-            _all.Add(spec);
+            lock (_khoa)
+            {
+                for (int i = 0; i < _all.Count; i++)
+                    if (string.Equals(_all[i].Id, spec.Id, StringComparison.OrdinalIgnoreCase)) { _all[i] = spec; return; }
+                _all.Add(spec);
+            }
         }
 
         /// <summary>Nạp mọi bảng. Gọi tường minh từng file thay vì quét reflection — thứ tự tất định,
-        /// và thiếu bảng nào thì lỗi biên dịch chứ không im lặng thiếu lúc chạy.</summary>
+        /// và thiếu bảng nào thì lỗi biên dịch chứ không im lặng thiếu lúc chạy.
+        /// <para>PHẢI khoá, và phải tách cờ "đang nạp" khỏi cờ "đã nạp xong". Bản đầu chỉ có một cờ
+        /// và bật nó lên TRƯỚC khi gọi Register (để chặn đệ quy) — hệ quả là luồng thứ hai thấy cờ
+        /// đã bật liền lao vào đọc <see cref="_all"/> lúc bảng mới điền được một nửa, rồi hoặc nhận
+        /// null hoặc ném "Collection was modified". Nó làm suite test chập chờn khoảng 1/7 số lần
+        /// chạy, kể từ khi có lớp test thứ hai cùng đụng vào sổ đăng ký (xUnit chạy các lớp test
+        /// song song). Khoá là loại đệ quy nên Register gọi ngược lại vẫn vào được, thấy
+        /// <see cref="_dangNap"/> rồi quay ra — không đệ quy vô hạn.</para></summary>
         private static void EnsureLoaded()
         {
             if (_loaded) return;
-            _loaded = true;   // đặt TRƯỚC để các Register bên dưới không đệ quy vô hạn
-            SchemaFormation.Register();
-            SchemaGeneral.Register();
-            SchemaTactic.Register();
-            SchemaStage.Register();
+            lock (_khoa)
+            {
+                if (_loaded || _dangNap) return;
+                _dangNap = true;
+                SchemaFormation.Register();
+                SchemaGeneral.Register();
+                SchemaTactic.Register();
+                SchemaStage.Register();
+                _dangNap = false;
+                _loaded = true;   // bật SAU CÙNG: bật rồi là bảo đảm đã có đủ bảng
+            }
         }
     }
 }
