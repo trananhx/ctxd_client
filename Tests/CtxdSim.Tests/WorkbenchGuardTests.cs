@@ -110,6 +110,67 @@ namespace Ctxd.Tests
             }
         }
 
+        // ---------- 3. tab KHÔNG được tự sửa danh sách đội hình ----------
+
+        /// <summary>
+        /// Cùng loại canh với test trên, cho một khe khác: <c>_lib.Formations</c> là
+        /// <see cref="System.Collections.Generic.List{T}"/> sống, nên <c>_lib.Formations.Add(…)</c>
+        /// hay <c>_lib.Formations[i].Id = …</c> biên dịch ngon lành — và đi vòng qua HẾT chùm luật
+        /// của <see cref="FormationLibraryEdit"/>: không sinh Id, không kiểm trùng, không chép sâu,
+        /// không đếm xem còn ai đang trỏ tới.
+        /// <para>Hai lỗi nó bịt đều là loại chỉ lộ ra sau khi đã lưu đè: hai đội hình trùng Id (thư
+        /// viện chỉ giữ một bản, bản kia mất hút lúc nạp) và xoá mất đội hình mà mấy tướng vẫn trỏ tới.</para>
+        /// </summary>
+        [Fact]
+        public void Tab_Editor_KHONG_Duoc_Tu_Sua_Danh_Sach_Doi_Hinh()
+        {
+            string thuMuc = Path.Combine(GocRepo(), "Assets", "Ctxd", "Editor", "Workbench");
+            var files = Directory.GetFiles(thuMuc, "*.cs");
+            Assert.NotEmpty(files);
+
+            // Chỉ soi THƯ VIỆN ĐANG MỞ (`_lib.Formations`): bản chép tạm dựng trong lúc lưu thì
+            // được phép — nó chưa phải dữ liệu của ai cả.
+            var cam = new Regex(
+                @"_lib\s*\.\s*Formations\s*(" +
+                @"\[[^\]]*\]\s*(\.\s*[A-Za-z_]\w*\s*)?=(?!=)" +               // _lib.Formations[i](.X) =
+                @"|\.\s*(Add|AddRange|Insert|InsertRange|Remove|RemoveAt|RemoveAll|RemoveRange|Clear|Sort|Reverse)\s*\(" +
+                @")");
+
+            foreach (string f in files)
+            {
+                var dong = File.ReadAllLines(f);
+                for (int i = 0; i < dong.Length; i++)
+                {
+                    string s = BoChuThich(dong[i]);
+                    Assert.False(cam.IsMatch(s),
+                        $"{Path.GetFileName(f)}:{i + 1} tự sửa danh sách đội hình: {dong[i].Trim()}\n"
+                        + "Lối đó đi vòng qua luật sinh Id / kiểm trùng / chép sâu / đếm chỗ tham chiếu — "
+                        + "dùng FormationLibraryEdit.ThemMoi/NhanBan/Xoa/XoaTaiChiSo/DoiId.");
+                }
+            }
+        }
+
+        /// <summary>Chính cái regex trên cũng phải bắt đúng, nếu không nó là một chốt canh đứng đó
+        /// cho vui — và ta chỉ phát hiện ra vào ngày nó đáng lẽ phải kêu.</summary>
+        [Fact]
+        public void Chot_Canh_Danh_Sach_Doi_Hinh_BAT_THAT()
+        {
+            var cam = new Regex(
+                @"_lib\s*\.\s*Formations\s*(" +
+                @"\[[^\]]*\]\s*(\.\s*[A-Za-z_]\w*\s*)?=(?!=)" +
+                @"|\.\s*(Add|AddRange|Insert|InsertRange|Remove|RemoveAt|RemoveAll|RemoveRange|Clear|Sort|Reverse)\s*\()");
+
+            Assert.Matches(cam, "_lib.Formations.Add(f);");
+            Assert.Matches(cam, "_lib.Formations.RemoveAt(i);");
+            Assert.Matches(cam, "_lib.Formations[i].Id = \"x\";");
+            Assert.Matches(cam, "_lib.Formations[0] = dto;");
+
+            Assert.DoesNotMatch(cam, "tam.Formations.AddRange(_lib.Formations);");   // bản chép tạm
+            Assert.DoesNotMatch(cam, "if (_lib.Formations[i].Id == \"x\") { }");     // chỉ ĐỌC
+            Assert.DoesNotMatch(cam, "_lib.Formations.IndexOf(moi)");
+            Assert.DoesNotMatch(cam, "_lib.Formations.Count");
+        }
+
         /// <summary>Bỏ phần chú thích cuối dòng để một ví dụ viết trong doc-comment không bị kêu oan.</summary>
         static string BoChuThich(string dong)
         {

@@ -41,6 +41,22 @@ namespace Ctxd.EditorTools
         int _iDoiHinh = -1;
         FormationEditModel _mh;
 
+        /// <summary>Cấu trúc THƯ VIỆN (thêm / xoá / đổi Id một đội hình) đã đổi mà chưa ghi ra đĩa.
+        /// <para>Tách hẳn khỏi cờ bẩn của <see cref="FormationEditModel"/> vì hai thứ khác nhau:
+        /// mô hình chỉ biết MỘT đội hình, nên xoá đội hình cuối cùng xong <c>_mh</c> thành null và
+        /// cửa sổ sẽ báo "sạch" cho một lần xoá chưa hề ra tới đĩa — người dùng đóng cửa sổ, mở lại,
+        /// thấy nó còn nguyên.</para></summary>
+        bool _thuVienBan;
+
+        /// <summary>Id đang GÕ DỞ trong ô nhập, chưa áp vào thư viện. Phải là bản nháp chứ không
+        /// phải gán thẳng mỗi phím: đổi Id có thể làm hỏng chỗ khác nên nó cần một hộp thoại xác
+        /// nhận, mà hộp thoại bật lên theo từng phím gõ thì không ai dùng nổi.</summary>
+        string _idNhap = "";
+
+        /// <summary>Lý do lần đổi Id gần nhất bị từ chối (tiếng Việt, do
+        /// <see cref="FormationLibraryEdit"/> nói). "" = không có gì để báo.</summary>
+        string _loiSuaId = "";
+
         Vector2 _cuonDS, _cuonPhai;
         float _pxDonVi = 62f;
         int _hangMoi;
@@ -52,6 +68,13 @@ namespace Ctxd.EditorTools
         /// <summary>Yêu cầu mở đội hình khác, XỬ LÝ Ở CUỐI <see cref="Draw"/>: hộp thoại hỏi "còn
         /// thay đổi chưa lưu" mà bật lên giữa chừng thì các nhóm layout của IMGUI đang mở dở.</summary>
         int _xinMo = -1;
+
+        /// <summary>Việc sửa cả THƯ VIỆN mà người dùng vừa bấm. Cũng để dành tới cuối
+        /// <see cref="Draw"/> và cùng một lý do với <see cref="_xinMo"/>, cộng một lý do nữa: ba
+        /// việc này đổi số phần tử của danh sách, mà vòng lặp vẽ danh sách đang chạy dở.</summary>
+        enum Lenh { Khong, Them, NhanBan, Xoa, DoiId }
+
+        Lenh _xinLenh;
 
         ConfigIssue _choXem;
 
@@ -67,25 +90,39 @@ namespace Ctxd.EditorTools
 
         public string Title => "Đội hình";
 
-        public bool Dirty => _mh != null && _mh.Dirty;
+        /// <summary>Có gì chưa ghi ra đĩa không — CẢ ô quân của đội hình đang mở LẪN cấu trúc thư
+        /// viện (vừa thêm / xoá / đổi Id một đội hình).</summary>
+        public bool Dirty => _thuVienBan || DoiHinhBan;
+
+        /// <summary>Riêng ĐỘI HÌNH ĐANG MỞ có thay đổi chưa lưu hay không.
+        /// <para>Phân biệt với <see cref="Dirty"/> cho ba chỗ: chấm "●" trong danh sách (nó nói về
+        /// một dòng cụ thể), hộp thoại hỏi trước khi RỜI đội hình, và lời nhắn của khay soát lỗi.
+        /// Rời đội hình không làm mất phần thư viện — nó vẫn nằm trong <c>_lib</c> — nên hỏi ở đó
+        /// là hỏi thừa, mà hộp thoại hỏi thừa thì người dùng bấm bừa cho xong.</para></summary>
+        bool DoiHinhBan => _mh != null && _mh.Dirty;
 
         public bool Save(out string error)
         {
-            if (_lib == null || _mh == null || _iDoiHinh < 0 || _iDoiHinh >= _lib.Formations.Count)
+            if (_lib == null)
             {
-                error = "chưa mở đội hình nào nên không có gì để lưu.";
+                error = "chưa mở được thư viện đội hình nên không có gì để lưu.";
                 return false;
             }
             // Dựng bản mới BÊN CẠNH rồi mới thay: ghi hỏng thì thư viện trong RAM còn nguyên như cũ,
             // người dùng bấm Lưu lại được mà không phải nạp lại từ đầu.
             var tam = new FormationLibraryDto();
             tam.Formations.AddRange(_lib.Formations);
-            tam.Formations[_iDoiHinh] = _mh.ToDto();
+            // Đội hình đang mở nằm trong mô hình (mới nhất), phần còn lại lấy thẳng từ thư viện.
+            // KHÔNG mở đội hình nào cũng lưu được: lúc vừa xoá cái cuối cùng thì đó đúng là việc
+            // duy nhất còn phải ghi.
+            if (_mh != null && _iDoiHinh >= 0 && _iDoiHinh < tam.Formations.Count)
+                tam.Formations[_iDoiHinh] = _mh.ToDto();
 
             if (!ConfigDocStore.WriteFormations(_dir, tam, out error)) return false;
 
             _lib = tam;
-            _mh.MarkSaved();       // KHÔNG nạp lại: nạp lại là quét sạch ngăn xếp hoàn tác
+            _thuVienBan = false;
+            if (_mh != null) _mh.MarkSaved();   // KHÔNG nạp lại: nạp lại là quét sạch ngăn xếp hoàn tác
             _loiLuu = "";
             return true;
         }
@@ -102,7 +139,7 @@ namespace Ctxd.EditorTools
             int f = ChiSoTrong(issue.Path, "Formations[");
             if (f >= 0 && f < _lib.Formations.Count && f != _iDoiHinh)
             {
-                if (Dirty) return;                 // giữ nguyên, lời nhắn đã hiện ở cột trái
+                if (DoiHinhBan) return;            // giữ nguyên, lời nhắn đã hiện ở cột trái
                 MoDoiHinh(f);
             }
             int o = ChiSoTrong(issue.Path, "Cells[");
@@ -141,6 +178,7 @@ namespace Ctxd.EditorTools
 
             _iDoiHinh = i;
             _mh = p.DungLaiMoHinh();
+            DongBoOSuaId();
             if (p.Dirty)
                 _canhBaoPhien = "Unity vừa biên dịch lại script. Bản sửa DỞ đã được khôi phục và vẫn đang ở "
                               + "trạng thái CHƯA LƯU — nhưng LỊCH SỬ HOÀN TÁC thì không giữ qua được, nút "
@@ -192,6 +230,143 @@ namespace Ctxd.EditorTools
                 _xinMo = -1;
                 if (DuocPhepRoiDoiHinh()) MoDoiHinh(muon);
             }
+
+            if (_xinLenh != Lenh.Khong)
+            {
+                var lenh = _xinLenh;
+                _xinLenh = Lenh.Khong;      // xoá lệnh TRƯỚC khi làm: hộp thoại hỏng cũng không kẹt lại
+                LamLenhThuVien(lenh);
+            }
+        }
+
+        // ── Sửa cả THƯ VIỆN ──────────────────────────────────────────────────────
+        //
+        //  Bốn việc dưới đây KHÔNG tự tính một luật nào: sinh Id, chép sâu, kiểm trùng, tìm chỗ
+        //  tham chiếu đều nằm ở `FormationLibraryEdit` (thuần C#, có test). Phần ở đây chỉ là hỏi
+        //  người dùng một câu tử tế rồi gọi đúng hàm.
+
+        void LamLenhThuVien(Lenh lenh)
+        {
+            switch (lenh)
+            {
+                case Lenh.Them:    ThemDoiHinhMoi(); return;
+                case Lenh.NhanBan: NhanBanDoiHinh(); return;
+                case Lenh.Xoa:     XoaDoiHinh();     return;
+                case Lenh.DoiId:   ApDoiId();        return;
+            }
+        }
+
+        void ThemDoiHinhMoi()
+        {
+            if (_lib == null || !DuocPhepRoiDoiHinh()) return;
+            var moi = FormationLibraryEdit.ThemMoi(_lib, FormationLibraryEdit.GoiYIdMacDinh);
+            if (moi == null) return;
+            NhanDoiHinhVuaTao(moi);
+        }
+
+        void NhanBanDoiHinh()
+        {
+            if (!CoDoiHinhDangMo || !DuocPhepRoiDoiHinh()) return;
+            // Nhân bản bản TRÊN ĐĨA/trong thư viện chứ không phải bản đang sửa dở — mà tới đây thì
+            // hai bản đã bằng nhau, vì DuocPhepRoiDoiHinh vừa buộc lưu hoặc bỏ thay đổi.
+            var ban = FormationLibraryEdit.NhanBan(_lib, _lib.Formations[_iDoiHinh].Id);
+            if (ban == null)
+            {
+                _loiLuu = "không nhân bản được: đội hình đang mở chưa có Id (đặt Id cho nó trước đã).";
+                return;
+            }
+            NhanDoiHinhVuaTao(ban);
+        }
+
+        /// <summary>Mở đội hình vừa sinh ra và ghi nhận thư viện đã bẩn.
+        /// <para>Tìm chỗ bằng <c>IndexOf</c> chứ không đoán "cái cuối cùng": bản nhân bản nằm NGAY
+        /// SAU bản gốc, không phải ở cuối danh sách.</para></summary>
+        void NhanDoiHinhVuaTao(FormationDto moi)
+        {
+            _thuVienBan = true;       // chưa ra tới đĩa — nút Lưu phải sáng, đóng cửa sổ phải hỏi
+            MoDoiHinh(_lib.Formations.IndexOf(moi));
+        }
+
+        void XoaDoiHinh()
+        {
+            if (!CoDoiHinhDangMo) return;
+            var f = _lib.Formations[_iDoiHinh];
+            string ten = TenHienThi(f);
+
+            string khongSoatDuoc;
+            var noi = TimNoiDung(f.Id, out khongSoatDuoc);
+
+            // HỎI kể cả khi không ai dùng: một cú bấm nhầm xoá mất đội hình xếp cả buổi thì hoàn
+            // tác cũng không cứu được (ngăn xếp hoàn tác là của MỘT đội hình, không phải của thư viện).
+            string cauHoi = $"Xoá đội hình \"{ten}\" khỏi thư viện?\n\n";
+            cauHoi += noi.Count == 0
+                ? "Không thấy chỗ nào đang trỏ tới nó.\n"
+                : $"ĐANG CÓ {noi.Count} chỗ trỏ tới đội hình này:\n"
+                  + FormationLibraryEdit.TomTatNoiDung(noi, FormationLibraryEdit.SoChoKeRa)
+                  + "\nXoá xong, những chỗ đó TRỎ VÀO KHOẢNG KHÔNG: bộ soát lỗi sẽ báo lỗi, và trong "
+                  + "trận thì tướng lặng lẽ rơi về cách xếp quân cũ, mất luôn hệ số thưởng của đội hình.\n";
+            cauHoi += khongSoatDuoc;
+            cauHoi += "\nViệc xoá chỉ ra tới đĩa khi bạn bấm Lưu.";
+
+            if (!EditorUtility.DisplayDialog("Xoá đội hình", cauHoi, "Xoá", "Thôi")) return;
+
+            if (!FormationLibraryEdit.XoaTaiChiSo(_lib, _iDoiHinh)) return;
+            _thuVienBan = true;
+
+            // Dời sang cái kế bên chứ không văng về chỗ trống — xoá liền tay mấy cái là việc thường.
+            int ke = Math.Min(_iDoiHinh, _lib.Formations.Count - 1);
+            if (ke < 0) { _iDoiHinh = -1; _mh = null; _idNhap = ""; _loiSuaId = ""; }
+            else MoDoiHinh(ke);
+        }
+
+        void ApDoiId()
+        {
+            if (!CoDoiHinhDangMo) return;
+            string cu = _lib.Formations[_iDoiHinh].Id;
+            string moi = (_idNhap ?? "").Trim();
+
+            // Kiểm TRƯỚC khi hỏi: bắt người ta đọc "3 tướng đang trỏ tới đây" rồi mới báo "Id trùng"
+            // là hai lời từ chối cho một cú bấm.
+            if (!FormationLibraryEdit.IdDatDuoc(_lib, cu, moi, out _loiSuaId)) return;
+
+            string khongSoatDuoc;
+            var noi = TimNoiDung(cu, out khongSoatDuoc);
+            if (noi.Count > 0 && !string.Equals(cu, moi, StringComparison.OrdinalIgnoreCase))
+            {
+                string cauHoi = $"Đổi Id \"{cu}\" thành \"{moi}\"?\n\n"
+                    + $"ĐANG CÓ {noi.Count} chỗ gọi đội hình này bằng Id CŨ:\n"
+                    + FormationLibraryEdit.TomTatNoiDung(noi, FormationLibraryEdit.SoChoKeRa)
+                    + "\nCông cụ KHÔNG tự sửa những chỗ đó — đổi xong chúng sẽ THÀNH HỎNG (bộ soát lỗi "
+                    + "báo ngay), và trong trận thì tướng lặng lẽ rơi về cách xếp quân cũ. Bạn phải tự "
+                    + "sửa lại FormationId ở những chỗ trên.\n"
+                    + khongSoatDuoc
+                    + "\nViệc đổi chỉ ra tới đĩa khi bạn bấm Lưu.";
+                if (!EditorUtility.DisplayDialog("Đổi Id đội hình", cauHoi, "Vẫn đổi", "Thôi")) return;
+            }
+
+            if (!FormationLibraryEdit.DoiId(_lib, cu, moi, out _loiSuaId)) return;
+
+            // Mô hình cũng phải đổi theo: lần Lưu sau ghi đè ô này bằng `_mh.ToDto()`, không đổi ở
+            // đây thì Id cũ quay về ngay khi lưu. Đi qua SetId để việc đó vào ngăn xếp hoàn tác.
+            _mh.SetId(moi);
+            _idNhap = moi;
+            _thuVienBan = true;
+        }
+
+        /// <summary>Mọi chỗ đang trỏ tới một đội hình, đọc từ đĩa QUA <see cref="ConfigDocStore"/>
+        /// (tab không được tự chạm đĩa) và soi bằng <see cref="FormationLibraryEdit"/>.
+        /// <para><paramref name="khongSoatDuoc"/> là câu phải ghép vào hộp thoại khi có file không
+        /// đọc nổi: đếm ra 0 chỗ trong lúc còn file chưa soát được thì con số 0 ấy là lời hứa suông,
+        /// mà người dùng lại sắp dựa vào nó để bấm Xoá.</para></summary>
+        List<string> TimNoiDung(string id, out string khongSoatDuoc)
+        {
+            List<string> hong;
+            var cacFile = ConfigDocStore.DocMoiFileJson(_dir, out hong);
+            khongSoatDuoc = hong.Count == 0
+                ? ""
+                : $"\n(CHÚ Ý: {hong.Count} file không đọc được nên KHÔNG soát được — "
+                  + string.Join(", ", hong.ToArray()) + ")\n";
+            return FormationLibraryEdit.TimNoiDungDoiHinh(cacFile, id);
         }
 
         // ── Cột trái: thư viện + phần đầu đội hình ───────────────────────────────
@@ -206,17 +381,19 @@ namespace Ctxd.EditorTools
             {
                 var f = _lib.Formations[i];
                 bool dangMo = i == _iDoiHinh;
-                string nhan = TenHienThi(f) + (dangMo && Dirty ? "  ●" : "");
+                string nhan = TenHienThi(f) + (dangMo && DoiHinhBan ? "  ●" : "");
                 if (GUILayout.Toggle(dangMo, nhan, EditorStyles.miniButton) && !dangMo)
                     _xinMo = i;                    // đổi đội hình để CUỐI Draw mới làm
             }
             EditorGUILayout.EndScrollView();
 
+            VeNutThuVien();
+
             if (_choXem != null)
             {
                 EditorGUILayout.HelpBox(
                     "Khay soát lỗi trỏ tới:\n" + _choXem.Path + "\n" + _choXem.Message
-                    + (Dirty ? "\n\n(còn thay đổi chưa lưu nên chưa tự nhảy sang — lưu hoặc hoàn tác rồi bấm lại dòng lỗi)" : ""),
+                    + (DoiHinhBan ? "\n\n(còn thay đổi chưa lưu nên chưa tự nhảy sang — lưu hoặc hoàn tác rồi bấm lại dòng lỗi)" : ""),
                     MessageType.Info);
             }
 
@@ -226,9 +403,7 @@ namespace Ctxd.EditorTools
                 EditorGUILayout.LabelField("Đội hình đang mở", EditorStyles.boldLabel);
                 var spec = ConfigSchema.Get("formation");
 
-                EditorGUI.BeginChangeCheck();
-                string id = EditorGUILayout.TextField(Nhan(spec, "Id"), _mh.Id ?? "");
-                if (EditorGUI.EndChangeCheck()) _mh.SetId(id);
+                VeOSuaId(spec);
 
                 EditorGUI.BeginChangeCheck();
                 string ten = EditorGUILayout.TextField(Nhan(spec, "Name"), _mh.Name ?? "");
@@ -249,6 +424,60 @@ namespace Ctxd.EditorTools
 
             EditorGUILayout.EndVertical();
         }
+
+        /// <summary>Hàng nút của thư viện. Không có nó thì cột này chỉ để NGẮM: không tạo được đội
+        /// hình mới, không nhân bản, không xoá — mà "linh động nhiều dạng đội hình" mới là thứ cả
+        /// công cụ này sinh ra để phục vụ.</summary>
+        void VeNutThuVien()
+        {
+            EditorGUILayout.BeginHorizontal();
+
+            if (GUILayout.Button(new GUIContent("+ Thêm mới",
+                    "Tạo một đội hình mới (sinh sẵn Id chưa ai dùng và 3 ô một hàng để kéo thả ngay) "
+                    + "rồi mở luôn nó.")))
+                _xinLenh = Lenh.Them;
+
+            // Hai nút sau cần MỘT đội hình đang mở để mà nhân bản / xoá.
+            using (new EditorGUI.DisabledScope(!CoDoiHinhDangMo))
+            {
+                if (GUILayout.Button(new GUIContent("Nhân bản",
+                        "Chép TOÀN BỘ đội hình đang mở sang một bản mới (Id mới, nằm ngay dưới bản gốc).")))
+                    _xinLenh = Lenh.NhanBan;
+
+                if (GUILayout.Button(new GUIContent("Xoá",
+                        "Xoá đội hình đang mở khỏi thư viện. Sẽ hỏi lại, và nói rõ có bao nhiêu chỗ "
+                        + "đang trỏ tới nó.")))
+                    _xinLenh = Lenh.Xoa;
+            }
+
+            EditorGUILayout.EndHorizontal();
+        }
+
+        /// <summary>
+        /// Ô sửa <c>Id</c>. Khác ba ô chữ còn lại ở chỗ nó KHÔNG ghi thẳng mỗi phím gõ: Id là KHOÁ
+        /// mà tướng trỏ tới, đổi nó có thể làm hỏng chỗ khác, nên phải gõ xong rồi bấm — có vậy mới
+        /// hỏi lại được một câu tử tế thay vì bật hộp thoại theo từng ký tự.
+        /// </summary>
+        void VeOSuaId(TypeSpec spec)
+        {
+            EditorGUILayout.BeginHorizontal();
+            _idNhap = EditorGUILayout.TextField(Nhan(spec, "Id"), _idNhap ?? "");
+
+            bool doi = !string.Equals((_idNhap ?? "").Trim(), _mh.Id ?? "", StringComparison.Ordinal);
+            using (new EditorGUI.DisabledScope(!doi))
+                if (GUILayout.Button(new GUIContent("Đổi", "Áp Id vừa gõ (kiểm trùng, và cảnh báo nếu "
+                                                    + "đang có tướng trỏ tới Id cũ)."), GUILayout.Width(44f)))
+                    _xinLenh = Lenh.DoiId;
+            EditorGUILayout.EndHorizontal();
+
+            if (!string.IsNullOrEmpty(_loiSuaId))
+                EditorGUILayout.HelpBox(_loiSuaId, MessageType.Error);
+            else if (doi)
+                EditorGUILayout.HelpBox("Id mới chỉ được áp khi bấm nút \"Đổi\".", MessageType.None);
+        }
+
+        bool CoDoiHinhDangMo => _lib != null && _mh != null
+                             && _iDoiHinh >= 0 && _iDoiHinh < _lib.Formations.Count;
 
         // ── Cột giữa: SÂN XẾP ────────────────────────────────────────────────────
 
@@ -663,6 +892,7 @@ namespace Ctxd.EditorTools
             _iDoiHinh = -1;
             _mh = null;
             _loiLuu = "";
+            _thuVienBan = false;                 // vừa đọc từ đĩa: RAM và đĩa đang bằng nhau
             _lib = ConfigDocStore.ReadFormations(dir, out _loiNap);
             if (_lib != null && _lib.Formations.Count > 0) MoDoiHinh(0);
             ApPhienDaCat();          // đè lên đội hình mặc định ở trên nếu có việc đang làm dở
@@ -674,13 +904,24 @@ namespace Ctxd.EditorTools
             _iDoiHinh = i;
             _mh = FormationEditModel.Open(_lib.Formations[i]);
             _loiLuu = "";
+            DongBoOSuaId();
+        }
+
+        /// <summary>Kéo bản nháp Id về đúng Id của đội hình đang mở. Gọi mỗi lần đổi đội hình —
+        /// để lại bản nháp cũ thì nút "Đổi" đứng sáng sẵn và một cú bấm là đổi Id của NHẦM đội hình.</summary>
+        void DongBoOSuaId()
+        {
+            _idNhap = _mh == null ? "" : (_mh.Id ?? "");
+            _loiSuaId = "";
         }
 
         /// <summary>Hỏi trước khi bỏ đội hình đang sửa dở. Chuyển tab mà mất im lặng công vừa xếp là
         /// đúng loại lỗi người dùng chỉ phát hiện ra sau khi đã quá muộn.</summary>
         bool DuocPhepRoiDoiHinh()
         {
-            if (!Dirty) return true;
+            // Chỉ hỏi về ĐỘI HÌNH ĐANG MỞ: phần thư viện (vừa thêm/xoá) không mất khi rời đội hình,
+            // nó vẫn nằm trong _lib và vẫn bật cờ bẩn — hỏi ở đây là hỏi thừa.
+            if (!DoiHinhBan) return true;
             int chon = EditorUtility.DisplayDialogComplex(
                 "Còn thay đổi chưa lưu",
                 $"Đội hình \"{TenHienThi(_lib.Formations[_iDoiHinh])}\" còn thay đổi chưa ghi ra đĩa.",

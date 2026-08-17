@@ -240,6 +240,45 @@ namespace Ctxd.Config
             return input;
         }
 
+        /// <summary>
+        /// Đọc MỌI file <c>*.json</c> trong thư mục dữ liệu thành cây JSON THÔ, tra theo TÊN FILE
+        /// ("roster.json", "stage_khanhvang.json"…). Đầu vào cho
+        /// <see cref="FormationLibraryEdit.TimNoiDungDoiHinh"/>.
+        /// <para>Khác <see cref="LoadForValidation"/> ở chỗ KHÔNG chia sẵn thành roster/stages/kịch
+        /// bản: câu hỏi "còn ai trỏ tới đội hình này" không quan tâm file nào là file gì, nó chỉ cần
+        /// mọi cây JSON có trên đĩa.</para>
+        /// <para><paramref name="khongDocDuoc"/> = file có mặt mà KHÔNG parse nổi (đã sắp thứ tự).
+        /// Nơi gọi phải nói ra: đếm được 0 chỗ trỏ tới trong khi có file không đọc được thì con số
+        /// 0 đó là lời hứa suông, mà người dùng lại sắp dựa vào nó để bấm Xoá.</para>
+        /// </summary>
+        public static Dictionary<string, JObject> DocMoiFileJson(string dataDir, out List<string> khongDocDuoc)
+        {
+            var ra = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+            khongDocDuoc = new List<string>();
+
+            string loi;
+            if (!ThuMucCoThat(dataDir, out loi))
+            {
+                khongDocDuoc.Add("(cả thư mục dữ liệu — " + loi + ")");
+                return ra;
+            }
+
+            foreach (string duong in Directory.GetFiles(dataDir, "*.json"))
+            {
+                // GetFiles("*.json") trên Windows còn vớ cả tên 8.3, phải soi lại đuôi cho chắc.
+                if (!string.Equals(Path.GetExtension(duong), ".json", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string ten = Path.GetFileName(duong);
+                string noi_dung = Read(dataDir, ten);
+                if (noi_dung == null) { khongDocDuoc.Add(ten); continue; }
+                try { ra[ten] = JObject.Parse(noi_dung); }
+                catch { khongDocDuoc.Add(ten); }
+            }
+
+            khongDocDuoc.Sort(StringComparer.Ordinal);
+            return ra;
+        }
+
         // ── Mấy hàm dùng chung ───────────────────────────────────────────────────
 
         static JObject DocJson(string dataDir, string ten, List<ConfigIssue> hong)
