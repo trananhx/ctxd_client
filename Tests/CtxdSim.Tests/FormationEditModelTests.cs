@@ -511,5 +511,273 @@ namespace Ctxd.Tests
                 Assert.True(Equals(f.GetValue(goc), f.GetValue(back)),
                     $"Open/ToDto đánh rơi trường '{f.Name}'");
         }
+
+        // ---------- 9. đánh dấu ĐÃ LƯU ----------
+        //
+        //  Trước đây `Dirty` chỉ sạch khi hoàn tác về hết, nên lưu xong cửa sổ vẫn treo chấm
+        //  "● chưa lưu" — chỉ báo mà nói dối một lần thì người dùng thôi không nhìn nó nữa.
+
+        [Fact]
+        public void MarkSaved_Xong_Thi_Het_Bao_Chua_Luu()
+        {
+            var m = Open3();
+            m.Selected = 0;
+            m.MoveSelected(-2f, 0f, false);
+            Assert.True(m.Dirty);
+
+            m.MarkSaved();
+
+            Assert.False(m.Dirty);
+        }
+
+        [Fact]
+        public void MarkSaved_KHONG_Xoa_Lich_Su_Hoan_Tac()
+        {
+            // Lưu rồi vẫn phải lùi lại được: đây chính là lý do không được "lưu" bằng cách
+            // ToDto → Open (đường vòng đó quét sạch ngăn xếp hoàn tác).
+            var m = Open3();
+            m.Selected = 0;
+            m.MoveSelected(-2f, 0f, false);
+            m.MarkSaved();
+
+            Assert.True(m.CanUndo);
+            m.Undo();
+            Assert.Equal(-1f, m.Cells[0].X);
+        }
+
+        [Fact]
+        public void Sua_Tiep_Sau_Khi_Luu_Thi_Ban_Lai()
+        {
+            var m = Open3();
+            m.MarkSaved();
+            m.AddCell(3f, 0f, 0);
+
+            Assert.True(m.Dirty);
+        }
+
+        [Fact]
+        public void Hoan_Tac_Ve_Dung_Diem_Da_Luu_Thi_Sach_Tro_Lai()
+        {
+            var m = Open3();
+            m.AddCell(3f, 0f, 0);
+            m.MarkSaved();               // điểm lưu nằm GIỮA lịch sử, không phải ở đầu
+            m.AddCell(4f, 0f, 0);
+            Assert.True(m.Dirty);
+
+            m.Undo();
+
+            Assert.False(m.Dirty);       // về đúng nội dung đã ghi ra đĩa
+            Assert.Equal(4, m.Cells.Count);
+        }
+
+        [Fact]
+        public void Hoan_Tac_LUI_QUA_Diem_Da_Luu_Thi_Ban_Tro_Lai()
+        {
+            // Trên đĩa là bản 4 ô; lùi về bản 3 ô thì trong RAM lại KHÁC đĩa — vẫn phải báo bẩn.
+            var m = Open3();
+            m.AddCell(3f, 0f, 0);
+            m.MarkSaved();
+
+            m.Undo();
+
+            Assert.Equal(3, m.Cells.Count);
+            Assert.True(m.Dirty);
+        }
+
+        [Fact]
+        public void Lich_Su_Tran_Roi_Hoan_Tac_Het_Van_Phai_Bao_Ban()
+        {
+            // Ngăn xếp chỉ giữ 64 bước. Đẩy 200 bước rồi lùi hết sạch thì KHÔNG thể về bản gốc —
+            // báo "sạch" ở đây là mất dữ liệu trong im lặng.
+            var m = FormationEditModel.Open(null);
+            for (int i = 0; i < FormationEditModel.UndoDepth + 20; i++) m.AddCell(i, 0f, 0);
+            while (m.CanUndo) m.Undo();
+
+            Assert.True(m.Dirty);
+            Assert.NotEmpty(m.Cells);            // đúng là chưa về được bản gốc (0 ô)
+        }
+
+        // ---------- 10. sửa phần ĐẦU đội hình tại chỗ ----------
+        //
+        //  Muốn đổi Id/Tên/hệ số thưởng mà phải đi vòng ToDto → Open thì mỗi lần gõ một phím là
+        //  XOÁ SẠCH lịch sử hoàn tác của cả đội hình đang xếp dở.
+
+        [Fact]
+        public void Sua_Phan_Dau_KHONG_Dung_Toi_Lich_Su_Hoan_Tac_Cua_O()
+        {
+            var m = Open3();
+            m.Selected = 0;
+            m.MoveSelected(-2f, 0f, false);      // một bước hoàn tác về ô
+
+            m.SetId("moi");
+            m.SetName("Tên Mới");
+            m.SetDesc("Mô tả mới");
+
+            Assert.Equal("moi", m.Id);
+            Assert.Equal("Tên Mới", m.Name);
+            Assert.Equal("Mô tả mới", m.Desc);
+
+            // Lùi hết: ô phải về đúng chỗ cũ, tức bước hoàn tác của ô vẫn còn nguyên.
+            while (m.CanUndo) m.Undo();
+            Assert.Equal(-1f, m.Cells[0].X);
+        }
+
+        [Fact]
+        public void Sua_Phan_Dau_Lam_Ban_Va_Hoan_Tac_Duoc()
+        {
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            Assert.False(m.Dirty);
+
+            m.SetName("Cánh Cung");
+
+            Assert.True(m.Dirty);
+            m.Undo();
+            Assert.Equal("Thử", m.Name);
+            Assert.False(m.Dirty);
+        }
+
+        [Fact]
+        public void Go_Nhieu_Phim_Vao_CUNG_Mot_O_Nhap_Chi_Ton_MOT_Buoc_Hoan_Tac()
+        {
+            // Ô nhập của IMGUI gọi lại mỗi phím gõ. Không gộp thì gõ một cái tên là ngăn xếp 64
+            // bước bay sạch, y hệt chuyện cú kéo chuột gọi MoveSelected mỗi frame.
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            foreach (var s in new[] { "C", "Cá", "Cán", "Cánh" }) m.SetName(s);
+
+            m.Undo();
+
+            Assert.Equal("Thử", m.Name);
+            Assert.False(m.CanUndo);
+        }
+
+        [Fact]
+        public void Doi_Sang_O_Nhap_KHAC_La_Mot_Buoc_Rieng()
+        {
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            m.SetName("Tên");
+            m.SetDesc("Mô tả");
+
+            m.Undo();
+            Assert.Equal("Tên", m.Name);         // chỉ lùi ô Mô tả
+            Assert.Null(m.Desc);
+
+            m.Undo();
+            Assert.Equal("Thử", m.Name);
+        }
+
+        [Fact]
+        public void Gan_Lai_Dung_Gia_Tri_Cu_Thi_KHONG_Lam_Ban()
+        {
+            // Tab vẽ lại mỗi frame và gán ngược giá trị vào mô hình; không chặn ở đây thì cửa sổ
+            // báo "chưa lưu" ngay khi vừa mở ra, chưa ai chạm vào gì.
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            for (int i = 0; i < 5; i++)
+            {
+                m.SetId("thu");
+                m.SetName("Thử");
+                m.SetDesc(null);
+                foreach (var ten in FormationEditModel.MultFieldNames) m.SetMult(ten, m.GetMult(ten));
+            }
+
+            Assert.False(m.Dirty);
+            Assert.False(m.CanUndo);
+        }
+
+        [Fact]
+        public void He_So_Thuong_Doc_Ghi_Duoc_Theo_Ten_Truong()
+        {
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            foreach (var ten in FormationEditModel.MultFieldNames)
+                Assert.Equal(1.0, m.GetMult(ten));     // mặc định 1.0 = không thưởng
+
+            Assert.True(m.SetMult("NormalAtkMult", 1.2));
+            Assert.True(m.SetMult("tacticdefmult", 0.8));   // khớp tên không phân biệt hoa thường
+
+            Assert.Equal(1.2, m.GetMult("NormalAtkMult"));
+            Assert.Equal(0.8, m.GetMult("TacticDefMult"));
+            Assert.Equal(1.2, m.ToDto().NormalAtkMult);
+            Assert.Equal(0.8, m.ToDto().TacticDefMult);
+        }
+
+        [Fact]
+        public void He_So_Thuong_Ten_La_Thi_Tu_Choi_Chu_Khong_Nuot_Im_Lang()
+        {
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            Assert.False(m.SetMult("NormalAtkMuIt", 1.5));
+            Assert.False(m.SetMult(null, 1.5));
+            Assert.False(m.Dirty);
+            Assert.True(double.IsNaN(m.GetMult("khong-co-truong-nay")));
+        }
+
+        [Fact]
+        public void Ten_He_So_Thuong_Khop_Voi_Bang_Mo_Ta()
+        {
+            // Bảng mô tả là NGUỒN DUY NHẤT của nhãn và giá trị mặc định; danh sách tên ở mô hình
+            // chỉ được phép trỏ TỚI nó. Đổi tên trường trong bảng mà quên ở đây thì đỏ ngay.
+            var spec = ConfigSchema.Get("formation");
+            Assert.NotNull(spec);
+            Assert.Equal(4, FormationEditModel.MultFieldNames.Count);
+            foreach (var ten in FormationEditModel.MultFieldNames)
+            {
+                var f = spec.Field(ten);
+                Assert.True(f != null, $"'{ten}' không có trong bảng mô tả đội hình");
+                Assert.Equal(FieldKind.Number, f.Kind);
+            }
+        }
+
+        [Fact]
+        public void Open_Roi_ToDto_Khong_Danh_Roi_Mot_Truong_Nao_Cua_PHAN_DAU()
+        {
+            // Cùng loại canh với test ô ở trên, nhưng cho phần đầu: thêm trường vào FormationDto
+            // mà quên chép trong CloneHeader thì mất dữ liệu của người dùng trong im lặng.
+            var goc = new FormationDto
+            {
+                Id = "thu", Name = "Thử", Desc = "mô tả",
+                NormalAtkMult = 1.1, NormalDefMult = 1.2, TacticAtkMult = 1.3, TacticDefMult = 1.4,
+                FavouredTroops = new List<string> { "CungBinh" },
+                Cells = { new FormationCellDto { X = 1f } },
+            };
+            var fields = typeof(FormationDto).GetFields();
+            Assert.Equal(9, fields.Length);          // 3 chữ + 4 hệ số + FavouredTroops + Cells
+
+            var mac_dinh = new FormationDto();
+            foreach (var f in fields)
+                Assert.False(Equals(f.GetValue(goc), f.GetValue(mac_dinh)),
+                    $"dữ liệu thử để '{f.Name}' ở giá trị mặc định — trường này KHÔNG thật sự được kiểm");
+
+            var back = FormationEditModel.Open(goc).ToDto();
+            Assert.NotSame(goc, back);
+            Assert.Equal(goc.Id, back.Id);
+            Assert.Equal(goc.Name, back.Name);
+            Assert.Equal(goc.Desc, back.Desc);
+            Assert.Equal(goc.NormalAtkMult, back.NormalAtkMult);
+            Assert.Equal(goc.NormalDefMult, back.NormalDefMult);
+            Assert.Equal(goc.TacticAtkMult, back.TacticAtkMult);
+            Assert.Equal(goc.TacticDefMult, back.TacticDefMult);
+            Assert.Equal(goc.FavouredTroops, back.FavouredTroops);
+            Assert.NotSame(goc.FavouredTroops, back.FavouredTroops);
+            Assert.Equal(goc.Cells.Count, back.Cells.Count);
+        }
+
+        [Fact]
+        public void Undo_Khoi_Phuc_Ca_Phan_Dau_Lan_O_Trong_MOT_Buoc()
+        {
+            // Ảnh chụp phải gồm CẢ phần đầu, nếu không thì lùi một bước xong tên đội hình vẫn là
+            // tên mới mà các ô đã về chỗ cũ — nửa nạc nửa mỡ, không ai đoán nổi đang ở trạng thái nào.
+            var m = Open3();
+            m.SetName("Trước");
+            m.MarkSaved();
+
+            m.SetName("Sau");
+            m.AddCell(9f, 0f, 0);
+
+            m.Undo();
+            Assert.Equal(3, m.Cells.Count);
+            Assert.Equal("Sau", m.Name);
+
+            m.Undo();
+            Assert.Equal("Trước", m.Name);
+            Assert.False(m.Dirty);
+        }
     }
 }

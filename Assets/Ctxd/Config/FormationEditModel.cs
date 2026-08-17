@@ -26,25 +26,40 @@ namespace Ctxd.Config
         /// <summary>|X| nhỏ hơn ngần này = ô NẰM GIỮA trục — soi gương không được nhân đôi nó.</summary>
         public const float CenterEpsilon = 0.01f;
 
+        /// <summary>Tên 4 hệ số thưởng, ĐÚNG như tên trường trong <see cref="FormationDto"/> và trong
+        /// bảng mô tả (<c>ConfigSchema.Get("formation")</c>).
+        /// <para>Chỉ là danh sách TÊN — nhãn, mô tả và giá trị mặc định vẫn phải tra từ bảng mô tả,
+        /// tuyệt đối không chép sang đây. Có test canh hai bên khớp nhau.</para></summary>
+        public static readonly IReadOnlyList<string> MultFieldNames = new[]
+        {
+            "NormalAtkMult", "NormalDefMult", "TacticAtkMult", "TacticDefMult",
+        };
+
         readonly List<FormationCellDto> _cells = new List<FormationCellDto>();
         readonly List<Snapshot> _undo = new List<Snapshot>();
         FormationDto _header = new FormationDto();
 
-        /// <summary>Đã có bước bị đẩy khỏi ngăn xếp vì chạm trần → "hoàn tác hết" KHÔNG còn đồng nghĩa
-        /// với "về đúng bản gốc", nên cờ bẩn phải nhớ riêng.</summary>
-        bool _historyDropped;
+        // "Vân tay" của trạng thái hiện tại. Mỗi lần chụp ảnh, trạng thái MỚI được cấp một số chưa
+        // từng dùng; Undo trả về đúng số của ảnh vừa khôi phục. Nhờ vậy "bẩn hay không" chỉ là so
+        // hai con số, và nó ĐÚNG cả ở ca khó: ngăn xếp tràn (lùi hết vẫn không về được bản gốc → số
+        // khác → vẫn báo bẩn) lẫn ca lưu giữa chừng (lùi về đúng điểm lưu → cùng số → sạch trở lại).
+        int _rev, _nextRev, _savedRev;
 
-        // Gộp thao tác KÉO: một cú kéo chuột gọi MoveSelected mỗi frame. Nếu mỗi lần gọi là một bước
-        // hoàn tác thì ngăn xếp đầy trong một giây và nút Undo trở thành vô dụng. Nên chuỗi MoveSelected
-        // liên tiếp trên CÙNG một ô, CÙNG một thế chỉ chụp ảnh MỘT lần; mọi thao tác khác cắt chuỗi.
-        bool _lastOpWasMove;
-        int _lastMoveCell = -1;
-        bool _lastMoveTheChien;
+        // Gộp thao tác LIÊN TIẾP thành MỘT bước hoàn tác. Cú kéo chuột gọi MoveSelected mỗi frame và
+        // ô nhập chữ gọi SetName mỗi phím gõ; không gộp thì ngăn xếp đầy trong một giây và nút Hoàn
+        // tác thành vô dụng. Chuỗi được nhận diện bằng (ô, thế, tên trường); khác một cái là cắt chuỗi,
+        // và mọi thao tác rời rạc (thêm/xoá/soi gương/dàn đều/đánh dấu đã lưu) cũng cắt chuỗi.
+        bool _chaining;
+        int _chainCell = -1;
+        bool _chainTheChien;
+        string _chainField;
 
         sealed class Snapshot
         {
             public List<FormationCellDto> Cells;
+            public FormationDto Header;
             public int Selected;
+            public int Rev;
         }
 
         /// <summary>Danh sách ô ĐANG sửa. Trả thẳng danh sách sống để tab vẽ khỏi phải chép mỗi frame.
@@ -60,12 +75,68 @@ namespace Ctxd.Config
         /// Đây là cách NHÌN, không phải nội dung — nên bật tắt không làm bẩn và không sinh bước hoàn tác.</summary>
         public bool TheChien { get; set; }
 
-        /// <summary>Có sửa đổi chưa lưu hay không. Hoàn tác hết sạch → sạch trở lại (trừ khi lịch sử đã
-        /// tràn: lúc đó không thể chứng minh là đã về bản gốc, nên cứ báo bẩn cho an toàn).</summary>
-        public bool Dirty => _undo.Count > 0 || _historyDropped;
+        /// <summary>Có sửa đổi chưa lưu hay không, tức nội dung trong RAM có KHÁC bản trên đĩa không.
+        /// <para>Lùi về đúng nội dung đã ghi ra đĩa (dù nó nằm giữa lịch sử) → sạch trở lại. Lùi QUA
+        /// điểm lưu → bẩn lại, vì RAM lúc đó lại khác đĩa. Và nếu ngăn xếp đã tràn thì lùi hết cũng
+        /// không về được bản gốc, nên vẫn báo bẩn — đúng sự thật, không phải phỏng đoán an toàn.</para></summary>
+        public bool Dirty => _rev != _savedRev;
 
         /// <summary>Còn bước để lùi hay không — tab dùng để làm mờ nút Hoàn tác.</summary>
         public bool CanUndo => _undo.Count > 0;
+
+        // ── Phần ĐẦU đội hình ────────────────────────────────────────────────────
+        //
+        //  Sửa TẠI CHỖ, không đi vòng ToDto → Open: đường vòng đó dựng một mô hình MỚI, tức là
+        //  XOÁ SẠCH lịch sử hoàn tác của cả đội hình đang xếp dở — mà ô nhập của IMGUI gọi lại mỗi
+        //  phím gõ, nên chỉ cần gõ một cái tên là mất trắng.
+
+        public string Id => _header.Id;
+        public string Name => _header.Name;
+        public string Desc => _header.Desc;
+
+        /// <summary>Đổi Id đội hình. Gán lại đúng giá trị đang có = không làm gì, không làm bẩn —
+        /// tab vẽ lại mỗi frame và gán ngược vào mô hình, không chặn thì cửa sổ báo "chưa lưu" ngay
+        /// khi vừa mở ra.</summary>
+        public void SetId(string v) => SetText("Id", _header.Id, v, x => _header.Id = x);
+
+        public void SetName(string v) => SetText("Name", _header.Name, v, x => _header.Name = x);
+
+        public void SetDesc(string v) => SetText("Desc", _header.Desc, v, x => _header.Desc = x);
+
+        /// <summary>Đọc một trong 4 hệ số thưởng theo TÊN TRƯỜNG (xem <see cref="MultFieldNames"/>).
+        /// Tên lạ → <c>double.NaN</c>, để nơi gọi thấy ngay chứ không nhận nhầm một con số có vẻ hợp lệ.</summary>
+        public double GetMult(string field)
+        {
+            if (Khop(field, "NormalAtkMult")) return _header.NormalAtkMult;
+            if (Khop(field, "NormalDefMult")) return _header.NormalDefMult;
+            if (Khop(field, "TacticAtkMult")) return _header.TacticAtkMult;
+            if (Khop(field, "TacticDefMult")) return _header.TacticDefMult;
+            return double.NaN;
+        }
+
+        /// <summary>Ghi một trong 4 hệ số thưởng theo TÊN TRƯỜNG. Trả về false khi tên không có trong
+        /// bảng — TỪ CHỐI ra mặt chứ không nuốt im lặng, đúng thứ mà cả nhánh công cụ này sinh ra để chữa.</summary>
+        public bool SetMult(string field, double value)
+        {
+            if (double.IsNaN(GetMult(field))) return false;
+            if (GetMult(field) == value) return true;      // gán lại giá trị cũ: không làm gì, không làm bẩn
+
+            PushChain(-1, field);
+            if (Khop(field, "NormalAtkMult")) _header.NormalAtkMult = value;
+            else if (Khop(field, "NormalDefMult")) _header.NormalDefMult = value;
+            else if (Khop(field, "TacticAtkMult")) _header.TacticAtkMult = value;
+            else _header.TacticDefMult = value;
+            return true;
+        }
+
+        void SetText(string field, string cu, string moi, Action<string> ghi)
+        {
+            if (string.Equals(cu, moi, StringComparison.Ordinal)) return;
+            PushChain(-1, field);
+            ghi(moi);
+        }
+
+        static bool Khop(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
         FormationEditModel() { }
 
@@ -129,13 +200,13 @@ namespace Ctxd.Config
             if (TheChien)
             {
                 if (c.EX.HasValue && c.EY.HasValue && c.EX.Value == x && c.EY.Value == y) return;
-                PushMove(Selected);
+                PushChain(Selected, null);
                 c.EX = x; c.EY = y;
             }
             else
             {
                 if (c.X == x && c.Y == y) return;
-                PushMove(Selected);
+                PushChain(Selected, null);
                 c.X = x; c.Y = y;
             }
         }
@@ -209,8 +280,22 @@ namespace Ctxd.Config
             _undo.RemoveAt(_undo.Count - 1);
             _cells.Clear();
             _cells.AddRange(s.Cells);
+            _header = s.Header;
             Selected = s.Selected;
-            _lastOpWasMove = false;              // chuỗi kéo đứt tại đây
+            _rev = s.Rev;                        // về đúng "vân tay" của trạng thái vừa khôi phục
+            _chaining = false;                   // chuỗi kéo / chuỗi gõ đứt tại đây
+        }
+
+        /// <summary>Đánh dấu "nội dung trong RAM ĐÃ khớp với đĩa" — gọi ngay sau khi ghi file thành công.
+        /// <para>KHÔNG xoá lịch sử hoàn tác: lưu xong vẫn phải lùi lại được. Chỉ ghi nhớ trạng thái nào
+        /// là bản trên đĩa, để <see cref="Dirty"/> tắt bây giờ, bật lại khi sửa tiếp, và tắt lần nữa
+        /// nếu người dùng lùi về đúng điểm này.</para>
+        /// <para>Cũng CẮT CHUỖI gộp: nếu không, thao tác ngay sau khi lưu (gõ tiếp vào cùng ô nhập, kéo
+        /// tiếp cùng một ô) sẽ gộp vào bước TRƯỚC lúc lưu — sửa mà cờ bẩn không bật lên.</para></summary>
+        public void MarkSaved()
+        {
+            _savedRev = _rev;
+            _chaining = false;
         }
 
         /// <summary>Làm tròn về bội gần nhất của <see cref="GridStep"/>, đúng nửa thì làm tròn RA XA GỐC
@@ -231,33 +316,41 @@ namespace Ctxd.Config
 
         bool HasSelection => Selected >= 0 && Selected < _cells.Count;
 
-        /// <summary>Thao tác rời rạc: luôn là MỘT bước hoàn tác, và cắt chuỗi gộp của cú kéo đang dở.</summary>
+        /// <summary>Thao tác rời rạc: luôn là MỘT bước hoàn tác, và cắt chuỗi gộp đang dở.</summary>
         void PushEdit()
         {
-            _lastOpWasMove = false;
+            _chaining = false;
             PushSnapshot();
         }
 
-        /// <summary>Thao tác kéo: cả cú kéo (nhiều lần gọi liên tiếp trên cùng ô, cùng thế) chỉ là MỘT bước.</summary>
-        void PushMove(int cell)
+        /// <summary>Thao tác LẶP LIÊN TIẾP: cả chuỗi chỉ là MỘT bước hoàn tác.
+        /// <para>Chuỗi được nhận diện bằng bộ ba (ô, thế đang xem, tên trường): cú kéo dùng
+        /// <paramref name="cell"/> với <paramref name="field"/> = null, còn ô nhập của phần đầu dùng
+        /// <paramref name="cell"/> = -1 với tên trường. Lệch một cái là chuỗi mới, tức bước mới.</para></summary>
+        void PushChain(int cell, string field)
         {
-            if (_lastOpWasMove && _lastMoveCell == cell && _lastMoveTheChien == TheChien) return;
+            if (_chaining && _chainCell == cell && _chainTheChien == TheChien
+                && string.Equals(_chainField, field, StringComparison.Ordinal)) return;
             PushSnapshot();
-            _lastOpWasMove = true;
-            _lastMoveCell = cell;
-            _lastMoveTheChien = TheChien;
+            _chaining = true;
+            _chainCell = cell;
+            _chainTheChien = TheChien;
+            _chainField = field;
         }
 
         void PushSnapshot()
         {
-            var snap = new Snapshot { Selected = Selected, Cells = new List<FormationCellDto>(_cells.Count) };
+            var snap = new Snapshot
+            {
+                Selected = Selected,
+                Header = CloneHeader(_header),          // phần đầu cũng phải lùi được, cùng MỘT bước với ô
+                Rev = _rev,
+                Cells = new List<FormationCellDto>(_cells.Count),
+            };
             foreach (var c in _cells) snap.Cells.Add(CloneCell(c));   // chép SÂU, nếu không thì "hoàn tác" chỉ hoàn tác cái vỏ
             _undo.Add(snap);
-            if (_undo.Count > UndoDepth)
-            {
-                _undo.RemoveAt(0);
-                _historyDropped = true;
-            }
+            if (_undo.Count > UndoDepth) _undo.RemoveAt(0);
+            _rev = ++_nextRev;                          // trạng thái vừa đổi: cấp vân tay CHƯA TỪNG dùng
         }
 
         /// <summary>Chép ĐỦ 12 trường của một ô. Cố ý viết tay chứ không dùng reflection cho nhanh và dễ đọc —
