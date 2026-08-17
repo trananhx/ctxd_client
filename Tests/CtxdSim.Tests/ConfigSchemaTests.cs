@@ -175,5 +175,81 @@ namespace Ctxd.Tests
             var f = ConfigSchema.Get("scenario").Field("Terrain");
             Assert.Equal(new[] { "Plain", "Mountain", "Forest", "Water", "City", "Pass" }, f.Allowed);
         }
+
+        [Fact]
+        public void Moi_Danh_Sach_Gia_Tri_Khop_Enum_That_Trong_Ma_Nguon()
+        {
+            // Chống trôi enum: ai APPEND giá trị mới vào enum (đã xảy ra với TacticEffectKind.Fire)
+            // mà quên cập nhật bảng thì test này ĐỎ — không phải chờ người soát bắt bằng mắt.
+            int soTruongDaChot = 0;
+            foreach (var t in ConfigSchema.All)
+                foreach (var f in t.Fields)
+                {
+                    if (f.Allowed == null) continue;
+                    Assert.True(f.EnumType != null, $"{t.Id}.{f.Name} khai Allowed nhưng không khai EnumType");
+                    Assert.True(f.EnumType.IsEnum, $"{t.Id}.{f.Name}: EnumType '{f.EnumType.Name}' không phải enum");
+                    Assert.Equal(System.Enum.GetNames(f.EnumType), f.Allowed);
+                    soTruongDaChot++;
+                }
+            Assert.True(soTruongDaChot >= 15, $"chỉ chốt được {soTruongDaChot} trường có Allowed — nghi bảng bị hụt");
+        }
+
+        [Fact]
+        public void Truong_Kieu_Enum_Bat_Buoc_Khai_EnumType()
+        {
+            foreach (var t in ConfigSchema.All)
+                foreach (var f in t.Fields.Where(x => x.Kind == FieldKind.Enum))
+                    Assert.True(f.EnumType != null && f.Allowed != null,
+                        $"{t.Id}.{f.Name} là enum nhưng thiếu EnumType/Allowed");
+        }
+
+        [Fact]
+        public void Kieu_Khai_Trong_Bang_Khop_Kieu_That_Cua_DTO()
+        {
+            // Test đối chiếu kia chỉ so TÊN trường; đây là lớp thứ hai so KIỂU.
+            // Chính vì thiếu lớp này mà TerrainBonus (Dictionary) từng lọt qua với Kind = List.
+            foreach (var (id, dto) in DtoCuaBang())
+            {
+                var t = ConfigSchema.Get(id);
+                foreach (var f in t.Fields)
+                {
+                    var raw = dto.GetField(f.Name).FieldType;
+                    var ft = System.Nullable.GetUnderlyingType(raw) ?? raw;
+                    bool dict = ft.IsGenericType && ft.GetGenericTypeDefinition() == typeof(System.Collections.Generic.Dictionary<,>);
+                    bool list = ft.IsGenericType && ft.GetGenericTypeDefinition() == typeof(System.Collections.Generic.List<>);
+                    string wat = $"{id}.{f.Name} khai {f.Kind} nhưng DTO là {ft.Name}";
+
+                    switch (f.Kind)
+                    {
+                        case FieldKind.Bool:   Assert.True(ft == typeof(bool), wat); break;
+                        case FieldKind.Int:    Assert.True(ft == typeof(int) || ft == typeof(ulong), wat); break;
+                        case FieldKind.Number: Assert.True(ft == typeof(double) || ft == typeof(float), wat); break;
+                        case FieldKind.Text:
+                        case FieldKind.Ref:
+                        case FieldKind.ArtId:
+                        case FieldKind.Enum:   Assert.True(ft == typeof(string), wat); break;
+                        case FieldKind.Map:    Assert.True(dict, wat); break;
+                        case FieldKind.List:   Assert.True(list && !dict, wat); break;
+                        case FieldKind.Nested:
+                            Assert.False(dict, wat);
+                            Assert.True(f.IsList == list,
+                                $"{id}.{f.Name}: IsList={f.IsList} nhưng DTO {(list ? "LÀ" : "KHÔNG phải")} danh sách");
+                            break;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Bảng → lớp dữ liệu thật. Gom một chỗ để các test đối chiếu dùng chung.</summary>
+        private static (string, System.Type)[] DtoCuaBang() => new (string, System.Type)[]
+        {
+            ("formation", typeof(Ctxd.Server.FormationDto)),
+            ("cell",      typeof(Ctxd.Server.FormationCellDto)),
+            ("general",   typeof(Ctxd.Server.GeneralDto)),
+            ("tactic",    typeof(Ctxd.Server.TacticDto)),
+            ("rulestep",  typeof(Ctxd.Server.RuleStepDto)),
+            ("stage",     typeof(Ctxd.Battle.Sim.Net.StageInfo)),
+            ("scenario",  typeof(Ctxd.Server.ScenarioDto)),
+        };
     }
 }

@@ -1,3 +1,5 @@
+using Ctxd.Battle.Sim;
+
 namespace Ctxd.Config
 {
     /// <summary>
@@ -22,7 +24,8 @@ namespace Ctxd.Config
                        "không tìm thấy kịch bản và game rơi về một trận mặc định dựng sẵn." });
             s.Fields.Add(new FieldSpec { Name = "Name", Kind = FieldKind.Text,
                 Desc = "Tên màn hiện trên thẻ, vd \"Đại Chiến Quan Độ\"." });
-            s.Fields.Add(new FieldSpec { Name = "Terrain", Kind = FieldKind.Enum, Allowed = Terrains, Default = "không khai",
+            s.Fields.Add(new FieldSpec { Name = "Terrain", Kind = FieldKind.Enum, Allowed = Terrains,
+                EnumType = typeof(Terrain), Default = "không khai",
                 Desc = "Địa hình GHI TRÊN THẺ để người chơi biết trước. Đây CHỈ là nhãn quảng cáo — địa hình thật " +
                        "của trận nằm ở trường Terrain trong file kịch bản. Sửa một bên mà quên bên kia thì thẻ hứa " +
                        "một đằng, đánh ra một nẻo, và không có gì báo lỗi cả." });
@@ -40,7 +43,8 @@ namespace Ctxd.Config
 
             // ── KỊCH BẢN: trận đánh thật ──────────────────────────────────────────────
             var sc = new TypeSpec { Id = "scenario", Name = "Kịch bản trận đánh", Owner = "scenario.json / <Id>.json" };
-            sc.Fields.Add(new FieldSpec { Name = "Terrain", Kind = FieldKind.Enum, Allowed = Terrains, Default = "Plain",
+            sc.Fields.Add(new FieldSpec { Name = "Terrain", Kind = FieldKind.Enum, Allowed = Terrains,
+                EnumType = typeof(Terrain), Default = "Plain",
                 Desc = "Địa hình THẬT của trận: \"Plain\" đồng bằng · \"Mountain\" vùng núi · \"Forest\" đất rừng · " +
                        "\"Water\" sông nước · \"City\" thành trì · \"Pass\" quan ải. Địa hình kích hoạt thiên phú " +
                        "TerrainBonus của tướng và các biến thể chiến pháp gắn TerrainTag. Gõ sai tên thì server " +
@@ -60,19 +64,25 @@ namespace Ctxd.Config
                 Desc = "Tỉ lệ quân (0–1) mà hàng vừa tiến lên phải trả giá cho cú \"va nhẹ\" lúc đổi hàng: hàng đầu " +
                        "chết sạch, hàng sau xông lên và sứt mẻ một ít. Để 0 = TẮT hẳn, và đó là mặc định — bật lên " +
                        "sẽ làm lệch kết quả mọi trận cũ, nên chỉ bật cho từng màn cụ thể khi thật sự muốn." });
-            sc.Fields.Add(new FieldSpec { Name = "Offense", Kind = FieldKind.Nested, RefTarget = "general", Required = true,
+            sc.Fields.Add(new FieldSpec { Name = "Offense", Kind = FieldKind.Nested, RefTarget = "general", IsList = true,
+                Required = true,
                 Desc = "Đội hình phe CÔNG — danh sách tướng, khai theo thứ tự ra trận. Ở màn chơi có cho người chơi " +
                        "chọn tướng thì danh sách này bị THAY bằng tướng người chơi chọn." });
-            sc.Fields.Add(new FieldSpec { Name = "Defense", Kind = FieldKind.Nested, RefTarget = "general", Required = true,
+            sc.Fields.Add(new FieldSpec { Name = "Defense", Kind = FieldKind.Nested, RefTarget = "general", IsList = true,
+                Required = true,
                 Desc = "Đội hình phe THỦ — quân địch của màn. Đây là danh sách bị nhân lên theo độ khó: chọn độ khó " +
                        "cao thì quân số của từng tướng ở đây được nhân dày lên (Khó ×1.6, Địa Ngục ×2.4, Chiến Thần ×3.5)." });
-            sc.Fields.Add(new FieldSpec { Name = "OffenseReserve", Kind = FieldKind.Nested, RefTarget = "general",
+            sc.Fields.Add(new FieldSpec { Name = "OffenseReserve", Kind = FieldKind.Nested, RefTarget = "general", IsList = true,
                 Default = "không có",
-                Desc = "Quân dự bị của phe CÔNG (借兵 — \"Mượn Binh\"). Không ra trận ngay: khi người chơi bấm mượn " +
-                       "binh thì tướng mạnh nhất trong danh sách này được đưa vào. Bỏ trống = không có gì để mượn." });
-            sc.Fields.Add(new FieldSpec { Name = "DefenseReserve", Kind = FieldKind.Nested, RefTarget = "general",
+                Desc = "Quân dự bị của phe CÔNG (借兵 — \"Mượn Binh\"). Không ra trận ngay: khi bấm mượn binh thì tướng " +
+                       "MẠNH NHẤT trong danh sách này được đưa vào cuối hàng chờ, và bị xoá khỏi danh sách dự bị. " +
+                       "Bỏ trống KHÔNG có nghĩa là không mượn được: hết dự bị thì game tự dựng một tướng viện binh " +
+                       "chung chung để đưa vào, nên nút Mượn Binh không bao giờ trống tay. Muốn kiểm soát viện binh " +
+                       "là ai thì phải khai đủ ở đây." });
+            sc.Fields.Add(new FieldSpec { Name = "DefenseReserve", Kind = FieldKind.Nested, RefTarget = "general", IsList = true,
                 Default = "không có",
-                Desc = "Quân dự bị của phe THỦ, dùng y như trên cho phía địch." });
+                Desc = "Quân dự bị của phe THỦ, dùng y như trên cho phía địch — kể cả chuyện bỏ trống vẫn có viện " +
+                       "binh chung chung tự sinh ra." });
             ConfigSchema.Register(sc);
         }
     }

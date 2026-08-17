@@ -1,3 +1,5 @@
+using Ctxd.Battle.Sim;
+
 namespace Ctxd.Config
 {
     /// <summary>
@@ -31,10 +33,11 @@ namespace Ctxd.Config
                 Desc = "Thưởng sát thương CHIẾN PHÁP (đòn kỹ năng). Số ≤ 0 coi như không khai." });
             f.Fields.Add(new FieldSpec { Name = "TacticDefMult", Kind = FieldKind.Number, Default = "1.0",
                 Desc = "Thưởng phòng thủ trước CHIẾN PHÁP của địch. Số ≤ 0 coi như không khai." });
-            f.Fields.Add(new FieldSpec { Name = "FavouredTroops", Kind = FieldKind.List, Allowed = Troops, Default = "không khai",
+            f.Fields.Add(new FieldSpec { Name = "FavouredTroops", Kind = FieldKind.List, Allowed = Troops,
+                EnumType = typeof(TroopType), Default = "không khai",
                 Desc = "Danh sách binh chủng hợp với đội hình này, vd [\"CungBinh\"]. Hiện MỚI CHỈ là ghi chú gợi ý " +
                        "cho người config — CHƯA ảnh hưởng một con số nào trong trận. Tên gõ sai bị bỏ qua kèm cảnh báo." });
-            f.Fields.Add(new FieldSpec { Name = "Cells", Kind = FieldKind.Nested, RefTarget = "cell", Required = true,
+            f.Fields.Add(new FieldSpec { Name = "Cells", Kind = FieldKind.Nested, RefTarget = "cell", IsList = true, Required = true,
                 Desc = "Danh sách ô — mỗi ô là một nhóm quân: vừa là một túi máu, vừa là một chỗ đứng trên sân. " +
                        "Để rỗng thì đội hình coi như vô hiệu: server cảnh báo rồi cho tướng dùng cách xếp quân cũ, " +
                        "tướng KHÔNG ăn được các hệ số thưởng ở trên." });
@@ -55,19 +58,25 @@ namespace Ctxd.Config
                 Desc = "Chỗ đứng NÔNG/SÂU riêng cho lúc giáp lá cà. Đây chính là chỗ để tạo độ cong của thế cánh cung: " +
                        "hàng chờ thì dàn thẳng, xáp trận mới ưỡn giữa lên. Bỏ trống = đứng yên." });
             c.Fields.Add(new FieldSpec { Name = "Row", Kind = FieldKind.Int, Default = "0",
-                Desc = "Hàng LOGIC dùng cho LUẬT ĐÁNH NHAU: hàng 0 xáp trận và chịu đòn trước, hết sạch thì hàng 1 tiến lên. " +
-                       "KHÔNG quyết định chỗ đứng — chỗ đứng là X/Y. Ba ô cùng Row = 0 nhưng Y khác nhau vẫn " +
+                Desc = "Hàng LOGIC dùng cho LUẬT ĐÁNH NHAU: các ô cùng số Row họp thành một hàng, hàng có SỐ NHỎ NHẤT " +
+                       "xáp trận và chịu đòn trước, chết sạch thì hàng có số nhỏ kế tiếp tiến lên. Số không cần liền " +
+                       "mạch — khai Row 5 và Row 7 vẫn chạy, game chỉ xếp chúng theo thứ tự tăng dần. " +
+                       "KHÔNG quyết định chỗ đứng — chỗ đứng là X/Y. Ba ô cùng Row nhưng Y khác nhau vẫn " +
                        "cùng đánh và cùng chết một lượt, dù trông chúng đứng so le trên sân." });
             c.Fields.Add(new FieldSpec { Name = "Neo", Kind = FieldKind.Bool, Default = "false",
-                Desc = "Bật (true) thì X/Y trở thành toạ độ TUYỆT ĐỐI: ô đứng chết một chỗ, không chiếm slot chiều sâu " +
-                       "và LUÔN ở thế giao tranh dù hàng trước còn sống. Dùng cho các cột quân neo bên hông (hàng cánh)." });
-            c.Fields.Add(new FieldSpec { Name = "Troop", Kind = FieldKind.Enum, Allowed = Troops, Default = "theo binh chủng tướng",
+                Desc = "Bật (true) thì X/Y trở thành toạ độ TUYỆT ĐỐI: ô đứng chết một chỗ trên sân, không bị đẩy tới " +
+                       "lui theo hàng, và luôn được vẽ ở tư thế đã áp sát. Dùng cho các cột quân neo bên hông. " +
+                       "CHỈ ĐỔI CHỖ ĐỨNG, KHÔNG đổi thứ tự đánh: trong mô phỏng đánh nhau, ô Neo vẫn hoàn toàn " +
+                       "theo Row như mọi ô khác — nó không được đánh trước, cũng không bị đánh trước." });
+            c.Fields.Add(new FieldSpec { Name = "Troop", Kind = FieldKind.Enum, Allowed = Troops, EnumType = typeof(TroopType),
+                Default = "theo binh chủng tướng",
                 Desc = "Binh chủng riêng của ô, cho phép trộn nhiều loại quân trong một đội hình. Bỏ trống = dùng binh " +
                        "chủng của tướng. LƯU Ý bộ binh viết là \"ThuongBinh\" — KHÔNG có \"BoBinh\"; gõ sai thì server " +
                        "cảnh báo rồi lặng lẽ dùng binh chủng của tướng, quân hiện ra sai loại mà không rõ vì sao." });
             c.Fields.Add(new FieldSpec { Name = "VisualId", Kind = FieldKind.ArtId, Default = "theo binh chủng",
-                Desc = "Chỉ định ngoại hình riêng cho ô theo mã art (unitId của UnitVisualDefinition, vd \"43\"). " +
-                       "Bỏ trống = tự chọn hình theo binh chủng." });
+                Desc = "Mã HÌNH LÍNH riêng cho ô, để trộn nhiều loại hình trong một đội hình. Bỏ trống = game tự " +
+                       "chọn hình theo binh chủng. Danh sách mã có sẵn nằm ở Assets/Ctxd/Sample/Visuals/ — tên file " +
+                       "unit_43.asset nghĩa là mã \"43\". Hiện có 8 mã: 2, 10, 31, 33, 43, 67, 102, 1001." });
             c.Fields.Add(new FieldSpec { Name = "Scale", Kind = FieldKind.Number, Default = "0 → 1×",
                 Desc = "Phóng to/thu nhỏ hình lính của ô, NHÂN lên cỡ lính chung của sân. Để 0 nghĩa là cỡ thường (1×). " +
                        "Đặt 1.5 cho ô boss to hơn đám lính xung quanh." });

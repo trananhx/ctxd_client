@@ -15,6 +15,7 @@ namespace Ctxd.Config
         ArtId,      // trỏ tới một ngoại hình / sprite trong kho art
         List,       // danh sách giá trị đơn
         Nested,     // đối tượng lồng (mô tả bởi một TypeSpec khác, xem RefTarget)
+        Map,        // bảng cặp KHOÁ→SỐ, vd {"City": 0.25}. Khoá hợp lệ xem Allowed/EnumType.
     }
 
     /// <summary>
@@ -31,10 +32,22 @@ namespace Ctxd.Config
         public string Default = "";
         /// <summary>Mô tả TIẾNG VIỆT. Bắt buộc — bảng này chính là tài liệu bàn giao.</summary>
         public string Desc = "";
-        /// <summary>Giá trị hợp lệ, chỉ dùng khi <see cref="Kind"/> = Enum.</summary>
+        /// <summary>Giá trị hợp lệ. Dùng khi <see cref="Kind"/> = Enum, và cả khi List/Map chứa tên enum.</summary>
         public string[] Allowed;
+        /// <summary>
+        /// Kiểu enum C# mà <see cref="Allowed"/> chép ra. BẮT BUỘC khai cùng lúc với Allowed:
+        /// có nó thì test tự đối chiếu Allowed với Enum.GetNames() và bắt được người APPEND giá trị
+        /// mới vào enum mà quên cập nhật bảng (đã xảy ra một lần với TacticEffectKind.Fire).
+        /// </summary>
+        public Type EnumType;
         /// <summary>Trỏ tới cái gì: "formation" | "general" | "stage" | "tactic" | id của TypeSpec lồng.</summary>
         public string RefTarget;
+        /// <summary>
+        /// Giá trị trong JSON là MỘT DÃY chứ không phải một đối tượng đơn. Chỉ có nghĩa với
+        /// <see cref="Kind"/> = Nested — để phân biệt "một đối tượng" (Skill1, Deputy) với
+        /// "danh sách đối tượng" (Cells, Program, Offense), vốn trước đây trông y hệt nhau.
+        /// </summary>
+        public bool IsList;
         /// <summary>Thiếu trường này là dữ liệu hỏng.</summary>
         public bool Required;
     }
