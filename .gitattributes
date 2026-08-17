@@ -66,6 +66,14 @@
 *.physicMaterial        unity-yaml
 *.physicsMaterial2D     unity-yaml
 
+# Dữ liệu config của game: LUÔN xuống dòng kiểu LF trên MỌI máy.
+# Server và cửa sổ công cụ (FormationLoader.ToJson) chỉ ghi '\n'. Máy Windows để
+# core.autocrlf=true mà không có dòng này thì git đổi các file trên sang CRLF lúc lấy về, và lần
+# Lưu ĐẦU TIÊN qua công cụ sẽ viết lại TOÀN BỘ file — diff 74 dòng cho một ô nhích 0.5, đè lên
+# đúng thứ người ta đã gõ tay. Đây cũng là điều kiện để test "ghi lại formations.json THẬT ra
+# đúng từng ký tự" còn xanh sau một lần clone mới.
+Server/data/*.json      text eol=lf
+
 # Exclude from GitHub stats and diffs: third-party plugins, packages lock file
 Assets/Plugins/**           linguist-generated
 Packages/packages-lock.json linguist-generated

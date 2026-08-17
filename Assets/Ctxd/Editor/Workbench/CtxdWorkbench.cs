@@ -86,7 +86,7 @@ namespace Ctxd.EditorTools
         static IWorkbenchTab[] TaoCacTab()
             => new IWorkbenchTab[]
             {
-                new TabChuaLam("Đội hình", "xếp ô trên sân, soi gương, dàn đều"),
+                new TabFormation(),
                 new TabChuaLam("Tướng & Chiến pháp", "sửa roster.json và các chiến pháp lồng trong tướng"),
                 new TabChuaLam("Màn chơi & Địa hình", "thẻ màn stages.json và các file kịch bản trận"),
                 new TabChuaLam("FX & Ngoại hình", "tra mã hình lính và hiệu ứng"),

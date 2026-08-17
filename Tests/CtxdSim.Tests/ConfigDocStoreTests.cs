@@ -95,6 +95,50 @@ namespace Ctxd.Tests
             }
         }
 
+        /// <summary>
+        /// Tên THIẾT BỊ của Windows lọt qua cả bốn chốt trên: không có '..', không có dấu ngăn
+        /// đường, không có ký tự cấm, đúng đuôi .json. Nhưng <c>CON.json</c> KHÔNG phải một file —
+        /// Windows đưa nó vào cái console, nên <c>Write</c> chạy trót lọt, trả về true, mà trên đĩa
+        /// không có gì. Đó chính là "báo đã lưu mà chưa lưu", căn bệnh cả công cụ này sinh ra để chữa.
+        /// </summary>
+        [Theory]
+        [InlineData("CON.json")]
+        [InlineData("con.json")]                // Windows không phân biệt hoa thường
+        [InlineData("NUL.json")]                // tệ nhất: nuốt sạch nội dung, không báo gì
+        [InlineData("PRN.json")]
+        [InlineData("AUX.json")]
+        [InlineData("COM1.json")]
+        [InlineData("COM9.json")]
+        [InlineData("LPT1.json")]
+        [InlineData("CLOCK$.json")]
+        [InlineData("con.formations.json")]     // luật xét phần TRƯỚC dấu chấm ĐẦU TIÊN
+        public void Tu_Choi_Ten_Trung_THIET_BI_Windows(string ten)
+        {
+            using (var t = new TempDir())
+            {
+                string loi;
+                Assert.False(ConfigDocStore.Write(t.Path, ten, "{}", out loi));
+                Assert.False(string.IsNullOrWhiteSpace(loi));
+                Assert.Null(ConfigDocStore.Read(t.Path, ten));
+                Assert.Empty(Directory.GetFileSystemEntries(t.Path));
+            }
+        }
+
+        [Theory]
+        [InlineData("console.json")]            // chỉ TRÙNG tiền tố, không phải tên thiết bị
+        [InlineData("config.json")]
+        [InlineData("com.json")]                // COM phải có số đi kèm mới là thiết bị
+        [InlineData("nulls.json")]
+        public void Ten_Chi_GIONG_Ten_Thiet_Bi_Thi_Van_Ghi_Duoc(string ten)
+        {
+            using (var t = new TempDir())
+            {
+                string loi;
+                Assert.True(ConfigDocStore.Write(t.Path, ten, "{}", out loi), loi);
+                Assert.Equal("{}", ConfigDocStore.Read(t.Path, ten));
+            }
+        }
+
         [Theory]
         [InlineData("formations.json")]
         [InlineData("roster.json")]
@@ -182,6 +226,76 @@ namespace Ctxd.Tests
                 Assert.True(ConfigDocStore.Write(t.Path, "roster.json", "{\"Generals\":[1]}", out var _2));
                 Assert.True(ConfigDocStore.Write(t.Path, "roster.json", "{\"Generals\":[2]}", out var _3));
                 Assert.Equal("{\"Generals\":[1]}", File.ReadAllText(t.File("roster.json.bak")));
+            }
+        }
+
+        // ---------- 4b. ghi NGUYÊN TỬ: qua file tạm rồi mới hoán đổi ----------
+        //
+        //  `File.WriteAllText` thẳng lên bản gốc là CẮT CỤT file đích ngay khi mở, rồi mới rót nội
+        //  dung mới vào. Chết giữa chừng (hết đĩa, mất điện, Unity bị kill) là bản gốc thành file
+        //  cụt — mà `Read` từ chối tên `.bak`, nên chính công cụ này không mở lại được bản lùi.
+
+        [Fact]
+        public void Ghi_Di_QUA_FILE_TAM_Chu_Khong_Do_Thang_Len_Ban_Goc()
+        {
+            // Chặn đúng chỗ file tạm rồi bắt Write phải HỎNG: nếu Write còn ghi thẳng vào bản gốc
+            // thì nó vẫn thành công và test này đỏ. Nói cách khác, đây là chốt canh CƠ CHẾ, không
+            // chỉ canh kết quả.
+            using (var t = new TempDir())
+            {
+                const string cu = "{ \"Formations\": [] }";
+                Assert.True(ConfigDocStore.Write(t.Path, "formations.json", cu, out var _));
+                Directory.CreateDirectory(t.File("formations.json" + ConfigDocStore.TempSuffix));
+
+                string loi;
+                Assert.False(ConfigDocStore.Write(t.Path, "formations.json", "{ \"Formations\": [1] }", out loi));
+                Assert.False(string.IsNullOrWhiteSpace(loi));
+                Assert.Equal(cu, ConfigDocStore.Read(t.Path, "formations.json"));   // bản gốc còn NGUYÊN
+            }
+        }
+
+        [Fact]
+        public void Ghi_Xong_Khong_De_Lai_File_Tam()
+        {
+            using (var t = new TempDir())
+            {
+                Assert.True(ConfigDocStore.Write(t.Path, "formations.json", "{}", out var _));
+                Assert.True(ConfigDocStore.Write(t.Path, "formations.json", "{ \"a\": 1 }", out var _2));
+
+                Assert.False(File.Exists(t.File("formations.json" + ConfigDocStore.TempSuffix)));
+                // Đúng hai thứ trên đĩa: bản thật và bản lùi. Một file tạm sót lại sẽ nằm mãi trong
+                // Server/data và làm người đọc thư mục hoang mang.
+                Assert.Equal(2, Directory.GetFileSystemEntries(t.Path).Length);
+            }
+        }
+
+        [Fact]
+        public void Ghi_Hong_Thi_DON_SACH_File_Tam()
+        {
+            using (var t = new TempDir())
+            {
+                // Đích là một THƯ MỤC trùng tên: File.Exists = false nên đi nhánh đổi tên, và đổi
+                // tên đè lên thư mục thì hệ tệp từ chối.
+                Directory.CreateDirectory(t.File("formations.json"));
+
+                string loi;
+                Assert.False(ConfigDocStore.Write(t.Path, "formations.json", "{}", out loi));
+                Assert.False(string.IsNullOrWhiteSpace(loi));
+                Assert.False(File.Exists(t.File("formations.json" + ConfigDocStore.TempSuffix)));
+            }
+        }
+
+        [Fact]
+        public void Ten_File_Tam_Va_Ten_Ban_Lui_Deu_KHONG_Ghi_De_Duoc()
+        {
+            // Cả hai đều không kết thúc bằng '.json' nên bị chốt tên chặn — nếu không, công cụ tự
+            // đạp lên file tạm của chính lần lưu đang chạy dở.
+            using (var t = new TempDir())
+            {
+                string loi;
+                Assert.False(ConfigDocStore.Write(t.Path, "formations.json" + ConfigDocStore.TempSuffix, "{}", out loi));
+                Assert.False(ConfigDocStore.Write(t.Path, "formations.json" + ConfigDocStore.BackupSuffix, "{}", out loi));
+                Assert.Empty(Directory.GetFileSystemEntries(t.Path));
             }
         }
 
@@ -328,6 +442,48 @@ namespace Ctxd.Tests
             Assert.Equal(IssueLevel.Error, hong[0].Level);
         }
 
+        // ---------- 7b. mở thư viện đội hình ra DTO để sửa ----------
+
+        [Fact]
+        public void ReadFormations_Doc_Duoc_Dung_Thu_Tu_Va_Du_Truong()
+        {
+            using (var t = new TempDir())
+            {
+                var lib = new FormationLibraryDto();
+                lib.Formations.Add(new FormationDto { Id = "a", Name = "A", Cells = { new FormationCellDto { X = 1f, Row = 2 } } });
+                lib.Formations.Add(new FormationDto { Id = "b", NormalAtkMult = 1.3, Cells = { new FormationCellDto { Troop = "CungBinh" } } });
+                Assert.True(ConfigDocStore.WriteFormations(t.Path, lib, out var _));
+
+                string loi;
+                var lai = ConfigDocStore.ReadFormations(t.Path, out loi);
+
+                Assert.True(string.IsNullOrEmpty(loi), loi);
+                Assert.Equal(new[] { "a", "b" }, lai.Formations.Select(f => f.Id).ToArray());
+                Assert.Equal(1f, lai.Formations[0].Cells[0].X);
+                Assert.Equal(2, lai.Formations[0].Cells[0].Row);
+                Assert.Equal(1.3, lai.Formations[1].NormalAtkMult);
+                Assert.Equal(1.0, lai.Formations[1].NormalDefMult);      // trường bỏ trống về mặc định
+                Assert.Equal("CungBinh", lai.Formations[1].Cells[0].Troop);
+            }
+        }
+
+        [Fact]
+        public void ReadFormations_Thieu_File_Hoac_File_Hong_Thi_NOI_RA_Chu_Khong_Tra_Thu_Vien_Rong()
+        {
+            // Lặng lẽ trả thư viện rỗng nghĩa là tab mở ra trắng trơn, người dùng bấm Lưu một cái
+            // là xoá sạch đội hình của cả dự án. Phải nói ra để nơi gọi CHẶN đường Lưu lại.
+            using (var t = new TempDir())
+            {
+                string loi;
+                Assert.Null(ConfigDocStore.ReadFormations(t.Path, out loi));
+                Assert.False(string.IsNullOrWhiteSpace(loi));
+
+                File.WriteAllText(t.File("formations.json"), "{ \"Formations\": [");
+                Assert.Null(ConfigDocStore.ReadFormations(t.Path, out loi));
+                Assert.False(string.IsNullOrWhiteSpace(loi));
+            }
+        }
+
         // ---------- 8. dữ liệu THẬT vẫn gom được ----------
 
         [Fact]
@@ -345,6 +501,59 @@ namespace Ctxd.Tests
             Assert.NotNull(input.Stages);
             Assert.True(input.Scenarios.Count > 0);
             Assert.Empty(ConfigValidator.Validate(input));
+        }
+
+        /// <summary>
+        /// Mở <c>Server/data/formations.json</c> THẬT rồi ghi lại phải ra ĐÚNG TỪNG KÝ TỰ như cũ.
+        /// <para>Đây là chốt canh quan trọng nhất của cả cửa sổ công cụ: người dùng mở tab Đội hình,
+        /// sửa một ô rồi bấm Lưu — nếu vòng đọc-ghi làm trôi định dạng thì lần Lưu ĐẦU TIÊN đã viết
+        /// lại toàn bộ file người ta gõ tay, và diff của git là 74 dòng đổi cho một ô nhích 0.5.
+        /// Chỉ cần thêm một trường KHÔNG-NULLABLE vào <c>FormationDto</c> là chuyện đó xảy ra ngay,
+        /// nên phải khoá bằng test chứ không phải bằng một lần chạy tay thấy giống.</para>
+        /// <para>Ghi ra thư mục TẠM chứ tuyệt đối không đụng vào <c>Server/data</c> — bộ test không
+        /// được để lại vết trên dữ liệu thật của chủ dự án.</para>
+        /// </summary>
+        [Fact]
+        public void Mo_Roi_Ghi_Lai_formations_json_THAT_Ra_Dung_Tung_Ky_Tu()
+        {
+            string thatDir = ScenarioLoader.ResolveDataDir();
+            string that = Path.Combine(thatDir, FormationLoader.FileName);
+            Assert.True(File.Exists(that), $"không tìm thấy {that}");
+            string goc = File.ReadAllText(that);
+
+            string loi;
+            var lib = ConfigDocStore.ReadFormations(thatDir, out loi);
+            Assert.True(lib != null, loi);
+            Assert.True(lib.Formations.Count >= 4, "thư viện thật phải có ít nhất 4 đội hình preset");
+
+            using (var t = new TempDir())
+            {
+                Assert.True(ConfigDocStore.WriteFormations(t.Path, lib, out loi), loi);
+                Assert.Equal(goc, File.ReadAllText(t.File(FormationLoader.FileName)));
+            }
+        }
+
+        /// <summary>Cùng chốt canh trên, nhưng đi qua <see cref="FormationEditModel"/> — tức đúng
+        /// đường mà tab Đội hình dùng: mở một đội hình ra mô hình, không sửa gì, rồi ghi lại.</summary>
+        [Fact]
+        public void Mo_Qua_Mo_Hinh_Sua_Roi_Ghi_Lai_Cung_KHONG_Lam_Troi_Dinh_Dang()
+        {
+            string thatDir = ScenarioLoader.ResolveDataDir();
+            string goc = File.ReadAllText(Path.Combine(thatDir, FormationLoader.FileName));
+
+            string loi;
+            var lib = ConfigDocStore.ReadFormations(thatDir, out loi);
+            Assert.True(lib != null, loi);
+
+            // Mở TỪNG đội hình qua mô hình rồi trả về chỗ cũ — không sửa gì thì file phải y nguyên.
+            for (int i = 0; i < lib.Formations.Count; i++)
+                lib.Formations[i] = FormationEditModel.Open(lib.Formations[i]).ToDto();
+
+            using (var t = new TempDir())
+            {
+                Assert.True(ConfigDocStore.WriteFormations(t.Path, lib, out loi), loi);
+                Assert.Equal(goc, File.ReadAllText(t.File(FormationLoader.FileName)));
+            }
         }
     }
 }

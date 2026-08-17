@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Ctxd.Battle.Sim.Net;
 using Ctxd.Server;
 using Newtonsoft.Json.Linq;
 
@@ -26,6 +27,24 @@ namespace Ctxd.Config
         /// <summary>Đuôi bản sao lưu. Trùng với dòng <c>Server/data/*.bak</c> trong .gitignore — bản
         /// lùi là chuyện cục bộ của máy đang sửa, không phải thứ đem commit.</summary>
         public const string BackupSuffix = ".bak";
+
+        /// <summary>Đuôi file TẠM của lần ghi đang dở. Nội dung mới luôn rơi vào đây trước, rồi mới
+        /// HOÁN ĐỔI sang tên thật — xem <see cref="Write"/>. Cũng đã nằm trong .gitignore (dòng
+        /// <c>*.tmp</c>), và <c>.tmp</c> thì <see cref="TenHopLe"/> từ chối nên không ai ghi đè lên nó được.</summary>
+        public const string TempSuffix = ".tmp";
+
+        /// <summary>Tên THIẾT BỊ của Windows. <c>CON.json</c> KHÔNG phải một file: nó là cái console,
+        /// nên <c>File.WriteAllText</c> chạy trót lọt, trả về không lỗi, mà trên đĩa KHÔNG có gì —
+        /// đúng ca "báo đã lưu mà chưa lưu" tệ nhất. Chặn trên MỌI hệ điều hành để công cụ cư xử
+        /// giống nhau ở mọi máy (và để bộ test không phụ thuộc nền).
+        /// <para>Quy tắc của Windows xét phần tên TRƯỚC dấu chấm đầu tiên, nên <c>COM1.json</c>,
+        /// <c>con.txt.json</c> đều dính; <c>CONFIG.json</c> thì không.</para></summary>
+        static readonly string[] TenThietBi =
+        {
+            "CON", "PRN", "AUX", "NUL", "CLOCK$", "CONIN$", "CONOUT$",
+            "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        };
 
         /// <summary>Ba file gốc; mọi <c>*.json</c> còn lại trong thư mục dữ liệu là một kịch bản trận,
         /// và tên file chính là Id màn.</summary>
@@ -76,20 +95,77 @@ namespace Ctxd.Config
             if (!JsonHopLe(json, out error)) return false;
 
             string path = Path.Combine(dataDir, file);
+            string tam = path + TempSuffix;
             try
             {
-                // Sao lưu TRƯỚC. Nếu WriteAllText chết giữa chừng (hết đĩa, mất điện) thì bản cũ vẫn
-                // còn nguyên ở .bak — đây chính là lý do sao lưu, chứ không phải để cho đẹp.
-                if (File.Exists(path)) File.Copy(path, path + BackupSuffix, true);
-                File.WriteAllText(path, json, Utf8KhongBOM);
+                // GHI RA FILE TẠM RỒI HOÁN ĐỔI — tuyệt đối không `WriteAllText` thẳng lên bản gốc.
+                // `WriteAllText` cắt cụt file đích NGAY khi mở, rồi mới rót nội dung mới vào; chết
+                // giữa chừng (hết đĩa, mất điện, Unity bị kill) là bản gốc thành file cụt, mà `Read`
+                // lại từ chối tên `.bak` nên chính công cụ này không mở lại được bản lùi. Đổi tên thì
+                // hệ tệp lo phần nguyên tử: người đọc luôn thấy HOẶC bản cũ trọn vẹn HOẶC bản mới
+                // trọn vẹn, không bao giờ thấy nửa vời.
+                File.WriteAllText(tam, json, Utf8KhongBOM);
+
+                if (File.Exists(path))
+                    // File.Replace làm luôn cả bản lùi: đích cũ thành .bak, file tạm thành đích.
+                    // ignoreMetadataErrors = true để một lỗi chép ACL/thuộc tính không làm hỏng cả
+                    // lần lưu — nội dung mới ra được đĩa quan trọng hơn nhiều so với siêu dữ liệu.
+                    File.Replace(tam, path, path + BackupSuffix, true);
+                else
+                    File.Move(tam, path);          // lần ghi ĐẦU: chưa có gì để lùi, không sinh .bak rỗng
             }
             catch (Exception e)
             {
+                DonFileTam(tam);
                 error = $"không ghi được '{path}': {e.Message}";
                 return false;
             }
             error = "";
             return true;
+        }
+
+        /// <summary>Dọn file tạm của một lần ghi hỏng. Nuốt lỗi vì đây đã là đường THẤT BẠI rồi:
+        /// câu lỗi phải nói về việc ghi không xong, chứ không phải về việc dọn dẹp không xong.</summary>
+        static void DonFileTam(string tam)
+        {
+            try { if (File.Exists(tam)) File.Delete(tam); } catch { }
+        }
+
+        // ── Đọc thư viện đội hình ────────────────────────────────────────────────
+
+        /// <summary>
+        /// Đọc <c>formations.json</c> thành DTO để sửa. Cặp đôi của <see cref="WriteFormations"/>:
+        /// đọc bằng DTO chứ không bằng <see cref="FormationLoader.Load"/>, vì Load dựng ra
+        /// <c>FormationSpec</c> (bản đã diễn giải) — ghi ngược từ đó là mất mọi thứ Spec không giữ.
+        /// <para>null + <paramref name="error"/> khi thiếu file hoặc file hỏng. Tab Editor phải hiện
+        /// câu đó lên chứ KHÔNG được lặng lẽ mở ra một thư viện rỗng rồi cho người dùng bấm Lưu —
+        /// một lần Lưu như thế là xoá trắng đội hình của cả dự án.</para>
+        /// </summary>
+        public static FormationLibraryDto ReadFormations(string dataDir, out string error)
+        {
+            string json = Read(dataDir, FormationLoader.FileName);
+            if (json == null)
+            {
+                error = $"không đọc được '{FormationLoader.FileName}' trong '{dataDir}'.";
+                return null;
+            }
+            try
+            {
+                var dto = Wire.Deserialize<FormationLibraryDto>(json);
+                if (dto == null)
+                {
+                    error = $"'{FormationLoader.FileName}' không dựng ra thư viện nào — file rỗng hay hỏng?";
+                    return null;
+                }
+                if (dto.Formations == null) dto.Formations = new List<FormationDto>();
+                error = "";
+                return dto;
+            }
+            catch (Exception e)
+            {
+                error = $"'{FormationLoader.FileName}' không phải JSON hợp lệ nên KHÔNG mở được: {e.Message}";
+                return null;
+            }
         }
 
         /// <summary>
@@ -235,6 +311,17 @@ namespace Ctxd.Config
                 error = $"tên file '{file}' không kết thúc bằng '.json' — công cụ chỉ ghi file cấu hình JSON.";
                 return false;
             }
+            // Chốt chặn CUỐI, và là chốt lọt qua cả bốn chốt trên: 'CON.json' không có ký tự cấm,
+            // không có dấu ngăn đường, đúng đuôi .json — nhưng nó KHÔNG PHẢI FILE. Windows đưa nó
+            // thẳng vào thiết bị console, nên lần ghi "thành công" mà trên đĩa không có gì.
+            string than = file.Split('.')[0];
+            foreach (var d in TenThietBi)
+                if (string.Equals(than, d, StringComparison.OrdinalIgnoreCase))
+                {
+                    error = $"tên file '{file}' trùng tên THIẾT BỊ của Windows ('{d}') — Windows sẽ ghi vào " +
+                            "thiết bị đó chứ không ra đĩa, tức là báo đã lưu mà thật ra chưa lưu gì. Đổi tên khác.";
+                    return false;
+                }
             error = "";
             return true;
         }

@@ -759,6 +759,279 @@ namespace Ctxd.Tests
             Assert.Equal(goc.Cells.Count, back.Cells.Count);
         }
 
+        // ---------- 11. sửa TỪNG TRƯỜNG của ô ----------
+        //
+        //  Cái bẫy: `m.Cells[0].Troop = "CungBinh"` ĐỔI THẬT, nhưng không qua ngăn xếp hoàn tác và
+        //  không bật cờ bẩn — nút Lưu vẫn xám, chấm "● chưa lưu" vẫn tắt, đóng cửa sổ là mất sạch
+        //  trong im lặng. Tab chỉ được sửa ô qua các hàm dưới đây, và đây là chỗ khoá chúng lại.
+
+        /// <summary>Với MỖI trường của ô: đặt một giá trị khác giá trị đang có thì PHẢI bật cờ bẩn
+        /// và PHẢI lùi lại được. Đây là chốt canh "không trường nào lọt lưới".</summary>
+        [Fact]
+        public void Dat_Bat_Ky_Truong_Nao_Cua_O_Cung_Lam_Ban_Va_Hoan_Tac_Duoc()
+        {
+            foreach (var ten in FormationEditModel.CellFieldNames)
+            {
+                var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+                m.Selected = 0;
+                Assert.False(m.Dirty);
+
+                Assert.True(DatThu(m, ten), $"'{ten}' không có hàm đặt nào nhận — tab sẽ phải gõ thẳng vào Cells[i]");
+                Assert.True(m.Dirty, $"đặt '{ten}' xong mà cờ bẩn KHÔNG bật — nút Lưu vẫn xám, đóng cửa sổ là mất trắng");
+                Assert.True(m.CanUndo, $"đặt '{ten}' xong mà không lùi lại được");
+
+                m.Undo();
+                Assert.False(m.Dirty, $"lùi bước đặt '{ten}' xong mà vẫn báo bẩn");
+            }
+        }
+
+        /// <summary>Đặt một giá trị KHÁC mặc định cho trường <paramref name="ten"/>, đúng hàm theo kiểu.</summary>
+        static bool DatThu(FormationEditModel m, string ten)
+        {
+            switch (ten)
+            {
+                case "X": case "Y": case "EX": case "EY":  return m.SetCellNumber(ten, 1.5f);
+                case "Scale":                              return m.SetCellNumber(ten, 1.25f);
+                case "Weight":                             return m.SetCellNumber(ten, 2f);
+                case "Row": case "SpriteCols": case "SpriteRows": return m.SetCellInt(ten, 3);
+                case "Neo":                                return m.SetCellBool(ten, true);
+                case "Troop":                              return m.SetCellText(ten, "CungBinh");
+                case "VisualId":                           return m.SetCellText(ten, "43");
+                default:                                   return false;
+            }
+        }
+
+        [Fact]
+        public void Toa_Do_Hieu_Luc_The_Chien_Roi_Ve_X_Y_Khi_Chua_Khai_EX_EY()
+        {
+            // Tab vẽ ô ở thế đang xem VÀ vẽ bóng mờ ở thế còn lại, nên luật rơi-về này phải nằm ở
+            // mô hình. Chép tay sang mã vẽ là hai bản có cơ hội lệch nhau.
+            var c = new FormationCellDto { X = 1.5f, Y = -0.25f };
+            Assert.Equal(1.5f, FormationEditModel.ToaDoX(c, false));
+            Assert.Equal(-0.25f, FormationEditModel.ToaDoY(c, false));
+            Assert.Equal(1.5f, FormationEditModel.ToaDoX(c, true));      // chưa khai EX → rơi về X
+            Assert.Equal(-0.25f, FormationEditModel.ToaDoY(c, true));
+
+            c.EX = -2f; c.EY = -0.75f;
+            Assert.Equal(-2f, FormationEditModel.ToaDoX(c, true));
+            Assert.Equal(-0.75f, FormationEditModel.ToaDoY(c, true));
+            Assert.Equal(1.5f, FormationEditModel.ToaDoX(c, false));     // thế chờ không đọc EX
+            Assert.Equal(0f, FormationEditModel.ToaDoX(null, true));     // ô rác không được làm sập cửa sổ
+        }
+
+        [Fact]
+        public void Danh_Sach_Ten_Truong_Cua_O_PHU_DU_12_Truong_Cua_DTO_Va_Khop_Bang_Mo_Ta()
+        {
+            // Chống trôi: thêm trường thứ 13 vào FormationCellDto mà quên hàm đặt thì tab sửa được
+            // một trường mà mô hình không hay biết → mất dữ liệu trong im lặng. Đỏ ngay ở đây.
+            var dto = typeof(FormationCellDto).GetFields().Select(f => f.Name).OrderBy(s => s).ToArray();
+            Assert.Equal(dto, FormationEditModel.CellFieldNames.OrderBy(s => s).ToArray());
+
+            var spec = ConfigSchema.Get("cell");
+            Assert.NotNull(spec);
+            foreach (var ten in FormationEditModel.CellFieldNames)
+                Assert.True(spec.Field(ten) != null, $"'{ten}' không có trong bảng mô tả ô");
+        }
+
+        [Fact]
+        public void Dat_Lai_Dung_Gia_Tri_Cu_Thi_KHONG_Lam_Ban()
+        {
+            // Tab vẽ lại mỗi frame và gán ngược giá trị vào mô hình; không chặn thì cửa sổ báo
+            // "chưa lưu" ngay khi vừa bấm vào một ô, chưa ai sửa gì.
+            var c = Cell(1f, -0.5f, 2, "CungBinh", "43");
+            c.Neo = true; c.Scale = 1.5f; c.Weight = 2f; c.SpriteCols = 4; c.SpriteRows = 1;
+            c.EX = 0.5f; c.EY = -0.25f;
+            var m = FormationEditModel.Open(Dto(c));
+            m.Selected = 0;
+
+            for (int i = 0; i < 3; i++)
+            {
+                m.SetCellNumber("X", 1f); m.SetCellNumber("Y", -0.5f);
+                m.SetCellNumber("EX", 0.5f); m.SetCellNumber("EY", -0.25f);
+                m.SetCellNumber("Scale", 1.5f); m.SetCellNumber("Weight", 2f);
+                m.SetCellInt("Row", 2); m.SetCellInt("SpriteCols", 4); m.SetCellInt("SpriteRows", 1);
+                m.SetCellBool("Neo", true);
+                m.SetCellText("Troop", "CungBinh"); m.SetCellText("VisualId", "43");
+            }
+
+            Assert.False(m.Dirty);
+            Assert.False(m.CanUndo);
+        }
+
+        [Fact]
+        public void Chua_Chon_O_Nao_Thi_Moi_Ham_Dat_Deu_Tu_Choi_Va_Khong_Lam_Ban()
+        {
+            foreach (int sel in new[] { -1, 99 })
+            {
+                var m = Open3();
+                m.Selected = sel;
+                Assert.False(m.SetCellNumber("X", 5f));
+                Assert.False(m.SetCellInt("Row", 5));
+                Assert.False(m.SetCellBool("Neo", true));
+                Assert.False(m.SetCellText("Troop", "KyBinh"));
+                Assert.False(m.ClearCellNumber("EX"));
+                Assert.False(m.Dirty);
+            }
+        }
+
+        [Fact]
+        public void Ten_Truong_La_Hoac_Sai_KIEU_Thi_Tu_Choi_Chu_Khong_Nuot_Im_Lang()
+        {
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            m.Selected = 0;
+
+            Assert.False(m.SetCellNumber("khong-co-truong-nay", 1f));
+            Assert.False(m.SetCellNumber(null, 1f));
+            Assert.False(m.SetCellNumber("Row", 1f));         // Row là số NGUYÊN, không phải số thực
+            Assert.False(m.SetCellInt("X", 1));               // X là số thực, không phải số nguyên
+            Assert.False(m.SetCellBool("Troop", true));
+            Assert.False(m.SetCellText("Row", "3"));
+            Assert.False(m.Dirty);
+        }
+
+        [Fact]
+        public void Khop_Ten_Truong_KHONG_Phan_Biet_Hoa_Thuong()
+        {
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            m.Selected = 0;
+            Assert.True(m.SetCellText("troop", "KyBinh"));
+            Assert.True(m.SetCellInt("ROW", 4));
+            Assert.Equal("KyBinh", m.Cells[0].Troop);
+            Assert.Equal(4, m.Cells[0].Row);
+        }
+
+        [Fact]
+        public void Go_Nhieu_Phim_Vao_CUNG_Mot_Truong_Cua_O_Chi_Ton_MOT_Buoc_Hoan_Tac()
+        {
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            m.Selected = 0;
+            foreach (var s in new[] { "4", "43", "431", "43" }) m.SetCellText("VisualId", s);
+
+            m.Undo();
+
+            Assert.Null(m.Cells[0].VisualId);
+            Assert.False(m.CanUndo);
+        }
+
+        [Fact]
+        public void Doi_Sang_TRUONG_KHAC_Cua_Cung_O_La_Mot_Buoc_Rieng()
+        {
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            m.Selected = 0;
+            m.SetCellText("Troop", "CungBinh");
+            m.SetCellInt("Row", 5);
+
+            m.Undo();
+            Assert.Equal(0, m.Cells[0].Row);
+            Assert.Equal("CungBinh", m.Cells[0].Troop);       // chỉ lùi trường Row
+
+            m.Undo();
+            Assert.Null(m.Cells[0].Troop);
+            Assert.False(m.Dirty);
+        }
+
+        [Fact]
+        public void Sua_Truong_Cua_O_KHAC_Cung_La_Mot_Buoc_Rieng()
+        {
+            var m = Open3();
+            m.Selected = 0; m.SetCellInt("Row", 7);
+            m.Selected = 2; m.SetCellInt("Row", 7);
+
+            m.Undo();
+            Assert.Equal(0, m.Cells[2].Row);
+            Assert.Equal(7, m.Cells[0].Row);                  // ô 0 giữ nguyên thay đổi trước đó
+        }
+
+        [Fact]
+        public void Chuoi_Rong_Quy_Ve_Null_De_File_Khong_Co_Truong_Rong()
+        {
+            // `"Troop": ""` trông y như dữ liệu hỏng với người đọc file bằng mắt — mà chủ dự án
+            // sửa formations.json bằng tay.
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0, "KyBinh")));
+            m.Selected = 0;
+            Assert.True(m.SetCellText("Troop", ""));
+            Assert.Null(m.Cells[0].Troop);
+
+            Assert.True(m.SetCellText("VisualId", ""));       // vốn đã null: đặt lại rỗng = không đổi
+            Assert.Null(m.Cells[0].VisualId);
+            m.Undo();
+            Assert.Equal("KyBinh", m.Cells[0].Troop);
+            Assert.False(m.CanUndo);                          // lần đặt VisualId rỗng không sinh bước nào
+        }
+
+        [Fact]
+        public void Dat_EX_EY_Roi_Bo_Trong_Lai_Duoc_Va_Chi_Hai_Truong_Do_Bo_Trong_Duoc()
+        {
+            var m = FormationEditModel.Open(Dto(Cell(1f, 0f, 0)));
+            m.Selected = 0;
+
+            Assert.True(m.SetCellNumber("EX", -0.5f));
+            Assert.True(m.SetCellNumber("EY", -0.75f));
+            Assert.Equal(-0.5f, m.Cells[0].EX);
+            Assert.Equal(-0.75f, m.Cells[0].EY);
+            Assert.Equal(1f, m.Cells[0].X);                   // thế chờ không bị đụng tới
+
+            Assert.True(m.ClearCellNumber("EX"));
+            Assert.Null(m.Cells[0].EX);
+            Assert.Equal(-0.75f, m.Cells[0].EY);              // bỏ trống một cái không kéo theo cái kia
+
+            // 10 trường còn lại KHÔNG có nghĩa "bỏ trống" — 0 là một chỗ đứng thật, không phải trống.
+            foreach (var ten in FormationEditModel.CellFieldNames)
+                if (ten != "EX" && ten != "EY")
+                    Assert.False(m.ClearCellNumber(ten), $"'{ten}' không được phép bỏ trống");
+        }
+
+        [Fact]
+        public void Bo_Trong_EX_Khi_Von_Da_Trong_Thi_Khong_Lam_Ban()
+        {
+            var m = FormationEditModel.Open(Dto(Cell(1f, 0f, 0)));
+            m.Selected = 0;
+            Assert.True(m.ClearCellNumber("EX"));
+            Assert.True(m.ClearCellNumber("EY"));
+            Assert.False(m.Dirty);
+            Assert.False(m.CanUndo);
+        }
+
+        [Fact]
+        public void Dat_Truong_Cua_O_Roi_Ghi_Ra_File_Thi_Ra_Dung_Gia_Tri()
+        {
+            // Vòng tròn kín cho A1: sửa qua hàm đặt → ToDto → ToJson → Load phải ra đúng thứ vừa gõ.
+            var m = FormationEditModel.Open(Dto(Cell(0f, 0f, 0)));
+            m.Selected = 0;
+            m.SetCellText("Troop", "CungBinh");
+            m.SetCellText("VisualId", "43");
+            m.SetCellInt("Row", 2);
+            m.SetCellInt("SpriteCols", 4);
+            m.SetCellInt("SpriteRows", 1);
+            m.SetCellBool("Neo", true);
+            m.SetCellNumber("Scale", 1.5f);
+            m.SetCellNumber("Weight", 2.5f);
+            m.SetCellNumber("EX", 0.5f);
+            m.SetCellNumber("EY", -0.5f);
+
+            var lib = new FormationLibraryDto();
+            lib.Formations.Add(m.ToDto());
+            string dir = Path.Combine(Path.GetTempPath(), "ctxd_fem_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, FormationLoader.FileName), FormationLoader.ToJson(lib));
+                var o = FormationLoader.Load(dir).Get("thu").Cells[0];
+
+                Assert.Equal(Ctxd.Battle.Sim.TroopType.CungBinh, o.Troop);
+                Assert.Equal("43", o.VisualId);
+                Assert.Equal(2, o.Row);
+                Assert.Equal(4, o.SpriteCols);
+                Assert.Equal(1, o.SpriteRows);
+                Assert.True(o.Neo);
+                Assert.Equal(1.5f, o.Scale);
+                Assert.Equal(2.5f, o.Weight);
+                Assert.Equal(0.5f, o.Ex);
+                Assert.Equal(-0.5f, o.Ey);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
         [Fact]
         public void Undo_Khoi_Phuc_Ca_Phan_Dau_Lan_O_Trong_MOT_Buoc()
         {

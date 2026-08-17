@@ -211,6 +211,131 @@ namespace Ctxd.Config
             }
         }
 
+        // ── Sửa MỘT trường của ô ĐANG CHỌN ───────────────────────────────────────
+        //
+        //  VÌ SAO bắt buộc phải có: gõ thẳng `Cells[i].Troop = "CungBinh"` thì ô ĐỔI THẬT, nhưng
+        //  KHÔNG qua ngăn xếp hoàn tác và KHÔNG bật cờ bẩn — nút Lưu vẫn xám, chấm "● chưa lưu" vẫn
+        //  tắt, người dùng đóng cửa sổ là MẤT SẠCH TRONG IM LẶNG. Bốn hàm dưới đây (cộng
+        //  <see cref="MoveSelected"/> cho cú kéo) là lối DUY NHẤT tab được phép sửa một ô.
+        //
+        //  Tên trường viết ĐÚNG như khoá JSON và như bảng mô tả `ConfigSchema.Get("cell")`; gõ sai
+        //  tên thì TRẢ VỀ FALSE chứ không nuốt im lặng, cùng lối với `SetMult`. Chưa chọn ô nào
+        //  cũng trả false — "đặt được rồi" mà thật ra chẳng đặt vào đâu là đúng loại nói dối mà cả
+        //  nhánh công cụ này sinh ra để chữa.
+
+        /// <summary>Đủ 12 tên trường của một ô, ĐÚNG thứ tự khai trong <see cref="FormationCellDto"/>.
+        /// <para>Có test canh ba bên khớp nhau: danh sách này ↔ các trường của DTO ↔ bảng mô tả "cell".
+        /// Thêm trường thứ 13 vào DTO mà quên hàm đặt ở đây thì bộ test ĐỎ ngay, chứ không để tab
+        /// sửa được một trường mà cờ bẩn không hay biết.</para></summary>
+        public static readonly IReadOnlyList<string> CellFieldNames = new[]
+        {
+            "X", "Y", "EX", "EY", "Row", "Neo",
+            "Troop", "VisualId", "Scale", "SpriteCols", "SpriteRows", "Weight",
+        };
+
+        /// <summary>Đặt một trường SỐ THỰC của ô đang chọn: X, Y, EX, EY, Scale, Weight.
+        /// <para>EX/EY đang bỏ trống thì được SINH RA. Muốn bỏ trống lại phải gọi
+        /// <see cref="ClearCellNumber"/> — gán 0 không phải là bỏ trống, 0 là một chỗ đứng thật.</para>
+        /// <para>KHÔNG tự bám lưới: nơi gọi tự quyết bằng <see cref="Snap"/>, đúng như
+        /// <see cref="AddCell"/>. Ô nhập số của tab là chỗ người dùng gõ TAY một giá trị chính xác,
+        /// ép lưới ở đây là cướp mất khả năng đó.</para></summary>
+        public bool SetCellNumber(string field, float value)
+        {
+            if (!HasSelection) return false;
+            var c = _cells[Selected];
+            switch (TenChuan(field))
+            {
+                case "X":      return DatSo(c.X == value, "X", () => c.X = value);
+                case "Y":      return DatSo(c.Y == value, "Y", () => c.Y = value);
+                case "EX":     return DatSo(c.EX.HasValue && c.EX.Value == value, "EX", () => c.EX = value);
+                case "EY":     return DatSo(c.EY.HasValue && c.EY.Value == value, "EY", () => c.EY = value);
+                case "Scale":  return DatSo(c.Scale == value, "Scale", () => c.Scale = value);
+                case "Weight": return DatSo(c.Weight == value, "Weight", () => c.Weight = value);
+                default:       return false;
+            }
+        }
+
+        /// <summary>Bỏ trống EX/EY — hai trường DUY NHẤT của ô có nghĩa "không khai" (rơi về X/Y).
+        /// Mười trường còn lại luôn có giá trị nên trả về false.</summary>
+        public bool ClearCellNumber(string field)
+        {
+            if (!HasSelection) return false;
+            var c = _cells[Selected];
+            switch (TenChuan(field))
+            {
+                case "EX": return DatSo(!c.EX.HasValue, "EX", () => c.EX = null);
+                case "EY": return DatSo(!c.EY.HasValue, "EY", () => c.EY = null);
+                default:   return false;
+            }
+        }
+
+        /// <summary>Đặt một trường SỐ NGUYÊN của ô đang chọn: Row, SpriteCols, SpriteRows.</summary>
+        public bool SetCellInt(string field, int value)
+        {
+            if (!HasSelection) return false;
+            var c = _cells[Selected];
+            switch (TenChuan(field))
+            {
+                case "Row":        return DatSo(c.Row == value, "Row", () => c.Row = value);
+                case "SpriteCols": return DatSo(c.SpriteCols == value, "SpriteCols", () => c.SpriteCols = value);
+                case "SpriteRows": return DatSo(c.SpriteRows == value, "SpriteRows", () => c.SpriteRows = value);
+                default:           return false;
+            }
+        }
+
+        /// <summary>Đặt trường ĐÚNG/SAI của ô đang chọn: hiện chỉ có Neo.</summary>
+        public bool SetCellBool(string field, bool value)
+        {
+            if (!HasSelection) return false;
+            var c = _cells[Selected];
+            switch (TenChuan(field))
+            {
+                case "Neo": return DatSo(c.Neo == value, "Neo", () => c.Neo = value);
+                default:    return false;
+            }
+        }
+
+        /// <summary>Đặt một trường CHỮ của ô đang chọn: Troop, VisualId.
+        /// <para>Chuỗi rỗng được quy về <c>null</c> — cả hai đều nghĩa là "không khai", nhưng chuỗi
+        /// rỗng còn bị ghi hẳn ra file thành <c>"Troop": ""</c>, trông y như dữ liệu hỏng với người
+        /// đọc file bằng mắt (mà chủ dự án sửa file này bằng tay).</para></summary>
+        public bool SetCellText(string field, string value)
+        {
+            if (!HasSelection) return false;
+            if (string.IsNullOrEmpty(value)) value = null;
+            var c = _cells[Selected];
+            switch (TenChuan(field))
+            {
+                case "Troop":    return DatSo(string.Equals(c.Troop, value, StringComparison.Ordinal),
+                                              "Troop", () => c.Troop = value);
+                case "VisualId": return DatSo(string.Equals(c.VisualId, value, StringComparison.Ordinal),
+                                              "VisualId", () => c.VisualId = value);
+                default:         return false;
+            }
+        }
+
+        /// <summary>Ghi một trường của ô: y nguyên = không làm gì (không bẩn, không sinh bước hoàn tác),
+        /// khác thì mở một CHUỖI gộp theo (ô, thế, tên trường) rồi ghi.
+        /// <para>Chuỗi gộp là bắt buộc ở đây vì ô nhập của IMGUI gọi lại mỗi phím gõ — không gộp thì
+        /// gõ xong một mã ngoại hình là ngăn xếp 64 bước bay sạch.</para></summary>
+        bool DatSo(bool yNguyen, string field, Action ghi)
+        {
+            if (yNguyen) return true;
+            PushChain(Selected, field);
+            ghi();
+            return true;
+        }
+
+        /// <summary>Tên trường CHUẨN (đúng hoa thường như khoá JSON), hay <c>null</c> nếu không có
+        /// trường nào tên vậy. Không phân biệt hoa thường vì Newtonsoft cũng vậy.</summary>
+        static string TenChuan(string field)
+        {
+            if (string.IsNullOrEmpty(field)) return null;
+            for (int i = 0; i < CellFieldNames.Count; i++)
+                if (Khop(field, CellFieldNames[i])) return CellFieldNames[i];
+            return null;
+        }
+
         /// <summary>Soi gương ngang: nửa PHẢI (X &gt; 0) là bản gốc, nửa TRÁI được dựng lại từ nó.
         /// <para>Dựng lại chứ không phải thêm vào, để bấm bao nhiêu lần cũng ra đúng một kết quả — nút
         /// "đối xứng" mà mỗi lần bấm lại nhân đôi quân là loại lỗi người dùng phát hiện quá muộn.</para>
@@ -310,9 +435,21 @@ namespace Ctxd.Config
             return r == 0f ? 0f : r;
         }
 
-        /// <summary>Toạ độ ngang HIỆU LỰC ở thế đang xem: thế chiến mà ô chưa khai EX thì rơi về X,
-        /// đúng như lúc dựng trận (<c>FormationCell.Ex ?? X</c>).</summary>
-        float AxisX(FormationCellDto c) => TheChien ? (c.EX ?? c.X) : c.X;
+        /// <summary>Toạ độ NGANG hiệu lực của một ô ở thế <paramref name="theChien"/>: thế chiến mà ô
+        /// chưa khai EX thì RƠI VỀ X, đúng như lúc dựng trận (<c>FormationCell.Ex ?? X</c>).
+        /// <para>Để ở đây chứ không để tab tự viết: tab cần nó cho CẢ hai thế (thế đang xem để vẽ ô,
+        /// thế còn lại để vẽ bóng mờ) — hai bản chép tay là hai cơ hội lệch nhau, mà lệch ở đây thì
+        /// bóng mờ chỉ sai chỗ chứ không ai biết vì sao.</para></summary>
+        public static float ToaDoX(FormationCellDto c, bool theChien)
+            => c == null ? 0f : (theChien ? (c.EX ?? c.X) : c.X);
+
+        /// <summary>Toạ độ NÔNG/SÂU hiệu lực. Số ÂM = nhô lên VỀ PHÍA ĐỊCH — dấu này không được lật
+        /// ở bất kỳ chỗ nào khác, kể cả trong mã vẽ.</summary>
+        public static float ToaDoY(FormationCellDto c, bool theChien)
+            => c == null ? 0f : (theChien ? (c.EY ?? c.Y) : c.Y);
+
+        /// <summary>Toạ độ ngang HIỆU LỰC ở thế ĐANG XEM.</summary>
+        float AxisX(FormationCellDto c) => ToaDoX(c, TheChien);
 
         bool HasSelection => Selected >= 0 && Selected < _cells.Count;
 
