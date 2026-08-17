@@ -85,6 +85,10 @@ namespace Ctxd.EditorTools
 
         public bool Dirty => _mh != null && _mh.Dirty;
 
+        /// <summary>File tướng ĐANG mở — tab này chuyển được giữa roster.json và các file kịch bản,
+        /// nên danh sách đổi theo lựa chọn hiện tại.</summary>
+        public string[] FileSeGhi => new[] { _file };
+
         /// <summary>Tab này CHƯA có ngăn xếp hoàn tác — nói thẳng ra kèm đường lùi thật sự dùng được.
         /// <para>Sửa một trường ở đây là ghi thẳng vào cây JSON qua <see cref="FieldDrawer"/>, không
         /// đi qua một chỗ hẹp nào để mà chụp ảnh trước-sau. Dựng ngăn xếp cho nó là việc riêng chứ

@@ -125,6 +125,9 @@ namespace Ctxd.EditorTools
         /// viện (vừa thêm / xoá / đổi Id một đội hình).</summary>
         public bool Dirty => _thuVienBan || DoiHinhBan;
 
+        /// <summary>Luôn đúng một file: cả thư viện nằm chung trong formations.json.</summary>
+        public string[] FileSeGhi => new[] { FormationLoader.FileName };
+
         /// <summary>Riêng ĐỘI HÌNH ĐANG MỞ có thay đổi chưa lưu hay không.
         /// <para>Phân biệt với <see cref="Dirty"/> cho ba chỗ: chấm "●" trong danh sách (nó nói về
         /// một dòng cụ thể), hộp thoại hỏi trước khi RỜI đội hình, và lời nhắn của khay soát lỗi.

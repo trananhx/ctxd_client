@@ -105,6 +105,10 @@ namespace Ctxd.EditorTools
 
         public bool Dirty => _mh != null && _mh.Dirty;
 
+        /// <summary>File ĐANG mở — trùng với tab Tướng khi cả hai cùng ở roster.json, và đó chính là
+        /// va chạm mà nút "Lưu tất cả" phải chặn.</summary>
+        public string[] FileSeGhi => new[] { _file };
+
         /// <summary>Chưa có ngăn xếp hoàn tác — cùng lý do với tab Tướng, xem ghi chú ở đó.</summary>
         public string HoanTac()
             => "Tab này chưa có hoàn tác. Muốn bỏ hết thay đổi chưa lưu thì bấm \"Nạp lại từ đĩa\".";

@@ -100,6 +100,23 @@ namespace Ctxd.EditorTools
 
         public bool Dirty => _mh != null && _mh.Dirty;
 
+        /// <summary>Tab này ghi tới HAI file, và ghi cái nào là tuỳ nửa nào đang dở — nên phải soi
+        /// đúng hai cờ mà <see cref="Save"/> soi, chứ không khai bừa cả hai. Khai thừa file kịch bản
+        /// sẽ chặn oan nút "Lưu tất cả" mỗi khi tab Tướng cũng đang mở đúng file đó mà ở đây chỉ sửa
+        /// mỗi cái thẻ.</summary>
+        public string[] FileSeGhi
+        {
+            get
+            {
+                if (_mh == null) return new string[0];
+                var ds = new List<string>(2);
+                if (_mh.BanThe) ds.Add(StageEditModel.FileStages);
+                if (_mh.BanKichBan && _mh.KichBan != null && !string.IsNullOrEmpty(_mh.FileKichBan))
+                    ds.Add(_mh.FileKichBan);
+                return ds.ToArray();
+            }
+        }
+
         /// <summary>Chưa có ngăn xếp hoàn tác — cùng lý do với tab Tướng, xem ghi chú ở đó.</summary>
         public string HoanTac()
             => "Tab này chưa có hoàn tác. Muốn bỏ hết thay đổi chưa lưu thì bấm \"Nạp lại từ đĩa\".";

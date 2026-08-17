@@ -38,6 +38,14 @@ namespace Ctxd.EditorTools
         /// "lưu thất bại" trong im lặng đúng là căn bệnh mà cả công cụ này sinh ra để chữa.</summary>
         bool Save(out string error);
 
+        /// <summary>Những file <see cref="Save"/> sẽ ghi, tính theo trạng thái HIỆN TẠI của tab (tab
+        /// Màn Chơi đổi file kịch bản theo màn đang mở, nên danh sách này thay đổi trong lúc dùng).
+        ///
+        /// <para>Có mặt để nút "Lưu tất cả" ở trang chào biết trước hai tab có đụng nhau không. Hai
+        /// tab cùng sửa dở một file thì ghi lần lượt là bản sau xoá bản trước — xem
+        /// <see cref="LuuTatCa.VaCham"/> để biết vì sao phải chặn trước khi ghi cái đầu tiên.</para></summary>
+        string[] FileSeGhi { get; }
+
         /// <summary>Người dùng bấm vào một dòng trong khay soát lỗi: đưa con mắt tới đúng chỗ sai.</summary>
         void Reveal(ConfigIssue issue);
 
@@ -501,6 +509,19 @@ namespace Ctxd.EditorTools
 
             if (_tab == TrangChao)
             {
+                // Soi TRƯỚC khi ghi cái đầu tiên: hai tab cùng sửa dở một file thì không có thứ tự
+                // nào cứu được, mà ghi được một nửa rồi mới kêu là để người dùng ở trạng thái nửa vời.
+                var dangDo = new List<LuuTatCa.TabDangDo>();
+                foreach (var t in _tabs)
+                    if (t.Dirty) dangDo.Add(new LuuTatCa.TabDangDo(t.Title, t.FileSeGhi));
+                string vaCham = LuuTatCa.VaCham(dangDo);
+                if (vaCham != null)
+                {
+                    _loiLuu = vaCham;
+                    ShowNotification(new GUIContent("Chưa lưu — hai tab đụng nhau"));
+                    return;
+                }
+
                 var hong = new List<string>();
                 int xong = 0;
                 foreach (var t in _tabs)
