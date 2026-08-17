@@ -171,6 +171,114 @@ namespace Ctxd.Tests
             Assert.DoesNotMatch(cam, "_lib.Formations.Count");
         }
 
+        // ---------- 4. tab KHÔNG được tự chạm đĩa ----------
+
+        /// <summary>
+        /// <see cref="ConfigDocStore"/> là chỗ DUY NHẤT của công cụ được phép GHI xuống đĩa: mọi
+        /// chốt chặn sống ở đó — tên file phải nằm gọn trong thư mục dữ liệu, JSON phải hợp lệ trước
+        /// khi ghi, ghi đè phải để lại <c>.bak</c>, và lần ghi phải nguyên tử.
+        /// <para>Một dòng <c>File.WriteAllText</c> trong tab đi vòng qua HẾT chùm đó. Hai hậu quả đã
+        /// có tiền lệ trong chính dự án này: file cụt khi ghi hỏng giữa chừng, và "báo đã lưu mà
+        /// chưa lưu". Quét mã nguồn vì C# không có cách nào cấm gọi một hàm thư viện chuẩn.</para>
+        /// <para>Chỉ cấm phần GHI. Đọc thư mục thì tab vẫn cần (<c>Directory.Exists</c> để dò
+        /// <c>Server/data</c>, <c>Directory.GetFiles</c> để liệt kê kho ngoại hình).</para>
+        /// </summary>
+        [Fact]
+        public void Tab_Editor_KHONG_Duoc_Tu_Ghi_Xuong_Dia()
+        {
+            string thuMuc = Path.Combine(GocRepo(), "Assets", "Ctxd", "Editor", "Workbench");
+            var files = Directory.GetFiles(thuMuc, "*.cs");
+            Assert.NotEmpty(files);
+
+            var cam = CamGhiDia();
+            foreach (string f in files)
+            {
+                var dong = File.ReadAllLines(f);
+                for (int i = 0; i < dong.Length; i++)
+                {
+                    string s = BoChuThich(dong[i]);
+                    Assert.False(cam.IsMatch(s),
+                        $"{Path.GetFileName(f)}:{i + 1} tự ghi xuống đĩa: {dong[i].Trim()}\n"
+                        + "Lối đó đi vòng qua kiểm tên file / kiểm JSON / sao lưu .bak / ghi nguyên tử — "
+                        + "dùng ConfigDocStore.Write/WriteJObject/WriteFormations.");
+                }
+            }
+        }
+
+        static Regex CamGhiDia()
+            => new Regex(@"\b(File|Directory)\s*\.\s*(WriteAll\w+|AppendAll\w+|Delete|Move|Copy|Replace"
+                       + @"|Create|CreateDirectory|CreateText|AppendText|Open(Write|Text)?)\s*\(");
+
+        /// <summary>Chính cái regex trên cũng phải bắt đúng, nếu không nó là một chốt canh đứng đó
+        /// cho vui — và ta chỉ phát hiện ra vào ngày nó đáng lẽ phải kêu.</summary>
+        [Fact]
+        public void Chot_Canh_Ghi_Dia_BAT_THAT()
+        {
+            var cam = CamGhiDia();
+            Assert.Matches(cam, "File.WriteAllText(path, json);");
+            Assert.Matches(cam, "System.IO.File.Delete(x);");
+            Assert.Matches(cam, "Directory.CreateDirectory(d);");
+            Assert.Matches(cam, "File.Replace(tam, path, bak, true);");
+
+            Assert.DoesNotMatch(cam, "if (Directory.Exists(ung_vien)) return ung_vien;");
+            Assert.DoesNotMatch(cam, "foreach (string f in Directory.GetFiles(dir, \"unit_*.asset\"))");
+            Assert.DoesNotMatch(cam, "return File.Exists(path) ? x : null;");
+            Assert.DoesNotMatch(cam, "ConfigDocStore.WriteJObject(_dir, _file, _mh.Doc, out error)");
+        }
+
+        // ---------- 5. tab KHÔNG được tự sửa danh sách TƯỚNG ----------
+
+        /// <summary>
+        /// Cùng loại canh với chốt của danh sách đội hình, cho file có nhiều dữ liệu hơn hẳn:
+        /// <c>_mh.Doc["Generals"]</c> là một <see cref="Newtonsoft.Json.Linq.JArray"/> sống, nên
+        /// <c>.Add(…)</c> / <c>.RemoveAt(…)</c> biên dịch ngon lành — và đi vòng qua HẾT luật của
+        /// <see cref="RosterEditModel"/>: không sinh Id chưa ai dùng, không chép SÂU, không quét lại
+        /// danh sách phẳng, không bật cờ "chưa lưu".
+        /// <para>Hai lỗi nó bịt đều chỉ lộ ra sau khi đã lưu đè: hai tướng trùng Id (mọi chỗ gọi
+        /// bằng Id chỉ nhận được bản đầu tiên) và bản nhân bản chép NÔNG dùng chung cây chiến pháp
+        /// với bản gốc.</para>
+        /// </summary>
+        [Fact]
+        public void Tab_Editor_KHONG_Duoc_Tu_Sua_Danh_Sach_Tuong()
+        {
+            string thuMuc = Path.Combine(GocRepo(), "Assets", "Ctxd", "Editor", "Workbench");
+            var files = Directory.GetFiles(thuMuc, "*.cs");
+            Assert.NotEmpty(files);
+
+            var cam = CamSuaDanhSachTuong();
+            foreach (string f in files)
+            {
+                var dong = File.ReadAllLines(f);
+                for (int i = 0; i < dong.Length; i++)
+                {
+                    string s = BoChuThich(dong[i]);
+                    Assert.False(cam.IsMatch(s),
+                        $"{Path.GetFileName(f)}:{i + 1} tự sửa tài liệu tướng: {dong[i].Trim()}\n"
+                        + "Lối đó đi vòng qua luật sinh Id / chép sâu / quét lại danh sách / cờ chưa lưu — "
+                        + "dùng RosterEditModel.ThemMoi/NhanBan/Xoa/DoiCho.");
+                }
+            }
+        }
+
+        static Regex CamSuaDanhSachTuong()
+            => new Regex(@"\.\s*Doc\s*(" +
+                         @"\[[^\]]*\]\s*(\.\s*[A-Za-z_]\w*\s*)?=(?!=)" +          // .Doc["Generals"] =
+                         @"|\.\s*(Add|AddFirst|Remove|RemoveAll|Replace|Merge)\s*\(" +
+                         @")");
+
+        [Fact]
+        public void Chot_Canh_Danh_Sach_Tuong_BAT_THAT()
+        {
+            var cam = CamSuaDanhSachTuong();
+            Assert.Matches(cam, "_mh.Doc[\"Generals\"] = arr;");
+            Assert.Matches(cam, "m.Doc.Remove(\"Generals\");");
+            Assert.Matches(cam, "_mh.Doc.Add(new JProperty(\"Generals\", arr));");
+
+            Assert.DoesNotMatch(cam, "ConfigDocStore.WriteJObject(_dir, _file, _mh.Doc, out error)");
+            Assert.DoesNotMatch(cam, "if (_mh.Doc[\"Generals\"] == null) { }");
+            Assert.DoesNotMatch(cam, "int n = _mh.Tuong.Count;");
+        }
+
         /// <summary>Bỏ phần chú thích cuối dòng để một ví dụ viết trong doc-comment không bị kêu oan.</summary>
         static string BoChuThich(string dong)
         {

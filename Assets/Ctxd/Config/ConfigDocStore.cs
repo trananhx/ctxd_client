@@ -6,6 +6,7 @@ using System.IO;
 using System.Text;
 using Ctxd.Battle.Sim.Net;
 using Ctxd.Server;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace Ctxd.Config
@@ -210,6 +211,149 @@ namespace Ctxd.Config
             }
             return Write(dataDir, FormationLoader.FileName, FormationLoader.ToJson(dto), out error);
         }
+
+        // ── Đọc / ghi một file cấu hình dưới dạng cây JSON thô ───────────────────
+
+        /// <summary>Đọc một file thành cây JSON THÔ để sửa bằng form. <c>null</c> + lý do khi thiếu
+        /// file hoặc file hỏng — nơi gọi PHẢI hiện câu đó lên chứ không được lặng lẽ mở ra một cây
+        /// rỗng rồi cho bấm Lưu, vì một lần Lưu như thế là xoá trắng cả file.</summary>
+        public static JObject ReadJObject(string dataDir, string file, out string error)
+        {
+            string json = Read(dataDir, file);
+            if (json == null)
+            {
+                error = $"không đọc được '{file}' trong '{dataDir}'.";
+                return null;
+            }
+            try
+            {
+                var o = JObject.Parse(json);
+                error = "";
+                return o;
+            }
+            catch (Exception e)
+            {
+                error = $"'{file}' không phải JSON hợp lệ nên KHÔNG mở được: {e.Message}";
+                return null;
+            }
+        }
+
+        /// <summary>Ghi một cây JSON, kết xuất theo lối CHO NGƯỜI ĐỌC (xem
+        /// <see cref="ToJsonNguoiDoc"/>). Mọi chốt chặn của <see cref="Write"/> vẫn nguyên.</summary>
+        public static bool WriteJObject(string dataDir, string file, JObject doc, out string error)
+        {
+            if (doc == null)
+            {
+                error = "không có nội dung để ghi.";
+                return false;
+            }
+            return Write(dataDir, file, ToJsonNguoiDoc(doc), out error);
+        }
+
+        // ── Kết xuất cho người đọc ───────────────────────────────────────────────
+
+        /// <summary>Bề rộng tối đa của một dòng gộp. Chọn 160 để <c>"Skill2": { … }</c> — khối được
+        /// gộp một dòng nhiều nhất trong roster.json viết tay — vẫn nằm gọn trên một dòng.</summary>
+        const int RongToiDa = 160;
+
+        /// <summary>
+        /// Kết xuất cây JSON CHO NGƯỜI ĐỌC VÀ SỬA TAY: khối nào đủ ngắn thì gộp về MỘT DÒNG, dài
+        /// mới xuống dòng.
+        /// <para><b>Vì sao không dùng <c>Formatting.Indented</c>:</b> nó nở
+        /// <c>"TerrainBonus": { "Plain": 0.25, "City": 0.25 }</c> thành bốn dòng và
+        /// <c>"Formation"</c> của Trương Phi thành BỐN MƯƠI dòng — file 90 dòng người ta viết tay
+        /// thành 400 dòng ngay lần Lưu đầu tiên. Cùng một lý do đã tốn hẳn một vòng sửa ở
+        /// <see cref="Ctxd.Server.FormationLoader.ToJson"/>.</para>
+        /// <para><b>Điều này KHÔNG giữ nguyên được từng dòng người ta gõ</b> — không thư viện JSON
+        /// nào làm được thế. File vẫn bị xếp lại một lần ở lần Lưu đầu; nơi gọi phải NÓI TRƯỚC cho
+        /// người dùng biết. Bù lại: nội dung không suy suyển (có test trên dữ liệu thật), và bản cũ
+        /// còn nguyên ở <c>.bak</c>.</para>
+        /// </summary>
+        public static string ToJsonNguoiDoc(JObject goc)
+        {
+            if (goc == null) return "{}\n";
+            var sb = new StringBuilder();
+            Viet(goc, sb, 0);
+            sb.Append('\n');            // file cấu hình luôn kết thúc bằng một dòng trống
+            return sb.ToString();
+        }
+
+        static void Viet(JToken t, StringBuilder sb, int cap)
+        {
+            string mot_dong = MotDong(t);
+            if (mot_dong != null && cap * 2 + mot_dong.Length <= RongToiDa)
+            {
+                sb.Append(mot_dong);
+                return;
+            }
+
+            var o = t as JObject;
+            if (o != null)
+            {
+                sb.Append("{\n");
+                bool dau = true;
+                foreach (var p in o.Properties())
+                {
+                    if (!dau) sb.Append(",\n");
+                    dau = false;
+                    Le(sb, cap + 1).Append(Khoa(p.Name)).Append(": ");
+                    Viet(p.Value, sb, cap + 1);
+                }
+                sb.Append('\n');
+                Le(sb, cap).Append('}');
+                return;
+            }
+
+            var arr = t as JArray;
+            if (arr != null)
+            {
+                sb.Append("[\n");
+                for (int i = 0; i < arr.Count; i++)
+                {
+                    if (i > 0) sb.Append(",\n");
+                    Le(sb, cap + 1);
+                    Viet(arr[i], sb, cap + 1);
+                }
+                sb.Append('\n');
+                Le(sb, cap).Append(']');
+                return;
+            }
+
+            sb.Append(t.ToString(Formatting.None));
+        }
+
+        /// <summary>Dạng MỘT DÒNG của một token. Đối tượng có khoảng đệm trong ngoặc, mảng thì không
+        /// — đúng thói quen đang có trong các file cấu hình viết tay của dự án.
+        /// <para>ĐỆ QUY chứ không gọi <c>ToString(Formatting.None)</c> cho phần con: nếu không thì
+        /// cùng một đối tượng lại được viết theo hai lối khác nhau tuỳ nó nằm trong một khối đã gộp
+        /// hay chưa — và người đọc file sẽ tưởng hai lối ấy có nghĩa khác nhau.</para></summary>
+        static string MotDong(JToken t)
+        {
+            var o = t as JObject;
+            if (o != null)
+            {
+                var phan = new List<string>();
+                foreach (var p in o.Properties())
+                    phan.Add(Khoa(p.Name) + ": " + MotDong(p.Value));
+                return phan.Count == 0 ? "{}" : "{ " + string.Join(", ", phan.ToArray()) + " }";
+            }
+
+            var arr = t as JArray;
+            if (arr != null)
+            {
+                var phan = new List<string>();
+                for (int i = 0; i < arr.Count; i++) phan.Add(MotDong(arr[i]));
+                return phan.Count == 0 ? "[]" : "[" + string.Join(", ", phan.ToArray()) + "]";
+            }
+
+            return t == null ? "null" : t.ToString(Formatting.None);
+        }
+
+        /// <summary>Tên khoá đã bọc ngoặc kép và thoát ký tự ĐÚNG CÁCH — tự ghép
+        /// <c>"\"" + ten + "\""</c> là một khoá có dấu nháy trong tên đủ làm hỏng cả file.</summary>
+        static string Khoa(string ten) => new JValue(ten ?? "").ToString(Formatting.None);
+
+        static StringBuilder Le(StringBuilder sb, int cap) => sb.Append(' ', cap * 2);
 
         // ── Gom cả thư mục cho bộ soát lỗi ───────────────────────────────────────
 

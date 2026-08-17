@@ -79,6 +79,11 @@ namespace Ctxd.EditorTools
             return doi;
         }
 
+        /// <summary>Vứt những việc còn treo. Gọi khi tab VỨT tài liệu đang sửa (đổi file nguồn, nạp
+        /// lại, khôi phục phiên): việc treo lại đang cầm một nhánh của cây JSON CŨ, chạy nó thì vừa
+        /// không có tác dụng gì vừa làm cửa sổ báo "chưa lưu" cho tài liệu MỚI toanh.</summary>
+        public static void QuenViecChoLam() => _viecChoLam.Clear();
+
         static void Xin(Func<bool> viec) { if (viec != null) _viecChoLam.Add(viec); }
 
         /// <summary>Việc nào chắc chắn đổi dữ liệu thì gói cho gọn.</summary>

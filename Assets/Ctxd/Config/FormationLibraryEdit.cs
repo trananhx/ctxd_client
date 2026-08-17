@@ -67,9 +67,31 @@ namespace Ctxd.Config
         /// </summary>
         public static string IdChuaDung(FormationLibraryDto lib, string goiY)
         {
+            var da = new List<string>();
+            if (lib != null && lib.Formations != null)
+                foreach (var f in lib.Formations)
+                    if (f != null && !string.IsNullOrEmpty(f.Id)) da.Add(f.Id);
+            return IdChuaDung(da, goiY);
+        }
+
+        /// <summary>
+        /// Bản DÙNG CHUNG của hàm trên: chỉ cần biết những Id ĐÃ CÓ, không cần biết chúng ở đâu ra.
+        /// <para>Sinh ra vì tab Tướng nhân bản TƯỚNG cũng theo đúng luật này (Id mới, đếm tiếp từ hậu
+        /// tố sẵn có, không phân biệt hoa thường) mà tướng không phải đội hình. Chép luật sang một
+        /// lớp thứ hai là chắc chắn lệch — và bản lệch bao giờ cũng là bản người dùng tin nhầm.</para>
+        /// <para>So Id KHÔNG phân biệt hoa thường bất kể nơi gọi đưa vào kiểu tập hợp gì: dựng lại
+        /// tập hợp ở đây chứ không tin vào <c>Contains</c> của họ.</para>
+        /// </summary>
+        public static string IdChuaDung(IEnumerable<string> daDung, string goiY)
+        {
+            var da = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (daDung != null)
+                foreach (var s in daDung)
+                    if (!string.IsNullOrEmpty(s)) da.Add(s);
+
             string sach = LamSach(goiY);
             if (sach.Length == 0) sach = GoiYIdMacDinh;
-            if (!DaDung(lib, sach)) return sach;
+            if (!da.Contains(sach)) return sach;
 
             string than = sach;
             int tu = 2;
@@ -85,11 +107,11 @@ namespace Ctxd.Config
                 }
             }
 
-            // Chắc chắn dừng: mỗi vòng thử một chuỗi KHÁC nhau mà thư viện chỉ có hữu hạn Id.
+            // Chắc chắn dừng: mỗi vòng thử một chuỗi KHÁC nhau mà tập hợp chỉ có hữu hạn Id.
             for (int i = tu; ; i++)
             {
                 string ung_vien = than + "_" + i;
-                if (!DaDung(lib, ung_vien)) return ung_vien;
+                if (!da.Contains(ung_vien)) return ung_vien;
             }
         }
 

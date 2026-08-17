@@ -137,13 +137,13 @@ namespace Ctxd.EditorTools
             Soat();
         }
 
-        /// <summary>Bốn tab của bản thiết kế. Ba tab sau chưa có nội dung — chỗ trống có tên còn hơn
+        /// <summary>Bốn tab của bản thiết kế. Hai tab sau chưa có nội dung — chỗ trống có tên còn hơn
         /// một cửa sổ trống không cho biết sẽ có gì.</summary>
         static IWorkbenchTab[] TaoCacTab()
             => new IWorkbenchTab[]
             {
                 new TabFormation(),
-                new TabChuaLam("Tướng & Chiến pháp", "sửa roster.json và các chiến pháp lồng trong tướng"),
+                new TabGeneral(),
                 new TabChuaLam("Màn chơi & Địa hình", "thẻ màn stages.json và các file kịch bản trận"),
                 new TabChuaLam("FX & Ngoại hình", "tra mã hình lính và hiệu ứng"),
             };
@@ -363,8 +363,10 @@ namespace Ctxd.EditorTools
 
         /// <summary>Mã ngoại hình CÓ THẬT trong kho art. <b>null = BỎ QUA kiểm này</b> (đúng quy ước
         /// của <see cref="ValidationInput.KnownVisualIds"/>): kho art dời chỗ mà ta kêu mọi VisualId
-        /// là hỏng thì đó là kêu oan toàn bộ, và người dùng sẽ tắt bộ soát lỗi đi.</summary>
-        static HashSet<string> KhoNgoaiHinh()
+        /// là hỏng thì đó là kêu oan toàn bộ, và người dùng sẽ tắt bộ soát lỗi đi.
+        /// <para>Tab cũng gọi để dựng danh sách chọn cho ô <c>VisualId</c> — CÙNG một hàm, để cái
+        /// bộ soát lỗi coi là hợp lệ đúng bằng cái ô nhập cho chọn.</para></summary>
+        internal static HashSet<string> KhoNgoaiHinh()
         {
             string dir = Path.Combine(Application.dataPath, VisualDir);
             if (!Directory.Exists(dir)) return null;
