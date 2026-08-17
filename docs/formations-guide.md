@@ -17,6 +17,76 @@ mới là ăn ngay. **Không cần khởi động lại server.**
 
 ---
 
+## Mở bàn công cụ — cách dễ nhất, không phải gõ JSON
+
+Cả tài liệu này nói về việc sửa file JSON bằng tay. **Có một cách khác không phải gõ JSON:**
+
+1. Mở dự án bằng **Unity**.
+2. Trên thanh menu trên cùng, bấm **`CTXD` ▸ `Bàn Công Cụ`**.
+3. Một cửa sổ hiện ra. Màn hình đầu tiên là **trang chào** với **bốn ô lớn** — bấm một ô để
+   vào việc. Bấm **`Trang chào`** ở góc trên trái để quay lại bất cứ lúc nào.
+
+Cửa sổ sửa thẳng vào `Server/data/`, cùng những file mô tả trong tài liệu này. Không có
+"nhập/xuất" gì cả: bấm **Lưu** là file ngoài đĩa đổi ngay, và **bản cũ luôn được giữ lại**
+thành một file `.bak` nằm cạnh nó.
+
+### Bốn tab làm gì
+
+| Tab | Làm gì | Đụng vào file |
+|---|---|---|
+| **1. Đội hình** | **Kéo thả ô quân bằng chuột** trên một cái sân có kẻ lưới, thay cho việc gõ toạ độ `X`/`Y`. Công tắc *Thế chờ ⇄ Thế chiến* để xếp riêng hai chỗ đứng; nút *Đối xứng ngang*, *Dàn đều*, *Hoàn tác* | `formations.json` |
+| **2. Tướng & Chiến pháp** | Sửa chỉ số tướng bằng form (mỗi ô có chú giải tiếng Việt khi rê chuột), và **soạn chiến pháp**: mỗi bước là *chọn ai → điều kiện → làm gì*, có câu tóm tắt tiếng Việt ngay dưới | `roster.json`, `stage_*.json` |
+| **3. Màn chơi & Địa hình** | Thêm/sửa màn chơi và xếp quân hai phe. **Tạo màn mới sinh đủ cả hai chỗ** — thẻ màn trong `stages.json` *và* file kịch bản `<Id>.json` (làm tay hay quên vế thứ hai) | `stages.json`, `<Id>.json` |
+| **4. FX & Ngoại hình** | Tra kho hình lính và kho hiệu ứng: **mã nào có thật**, **mã này đang được dùng ở đâu**, và gán nhanh mã hình cho một tướng | `roster.json`, `stage_*.json` |
+
+### Ba nút phải biết
+
+- **`Soát lỗi`** (góc trên phải) — rà **toàn bộ** `Server/data/` và liệt kê mọi chỗ sai kèm
+  gợi ý sửa, ở khay dưới đáy cửa sổ. **Bấm một dòng trong khay là nhảy thẳng tới chỗ sai:**
+  đúng tab, đúng bản ghi, và ô nhập sai được **tô khung vàng**.
+- **`Lưu`** — ghi ra đĩa phần chưa lưu của tab đang mở (ở trang chào thì ghi mọi tab còn dở).
+- **`● chưa lưu`** — chấm cam trên thanh trên cùng, sáng khi **bất kỳ** tab nào còn việc chưa
+  ghi ra đĩa. Trang chào chỉ rõ **tab nào** đang dở.
+
+**Phím tắt:** `Ctrl+S` lưu · `Ctrl+Z` hoàn tác · `Delete` xoá ô đang chọn (tab Đội hình).
+
+Đóng cửa sổ lúc còn `● chưa lưu` thì Unity **hỏi lại** chứ không lặng lẽ vứt.
+
+### Ba lệnh dòng lệnh — dùng được mà KHÔNG cần mở Unity
+
+Ba lệnh này làm việc thẳng trên file, hữu ích khi không muốn khởi động Unity hoặc khi muốn
+gắn vào một quy trình tự động:
+
+| Lệnh | Làm gì |
+|---|---|
+| `dotnet run --project Server/CtxdServer.csproj -c Release -- validate` | **Soát lỗi toàn bộ** `Server/data/`, in từng chỗ sai kèm gợi ý sửa. **Thoát mã `1` nếu có LỖI**, `0` nếu sạch hoặc chỉ có cảnh báo. Chi tiết: [mục 4.1](#41-lệnh-validate--bắt-máy-dò-hộ-không-cần-vào-trận) |
+| `dotnet run --project Server/CtxdServer.csproj -c Release -- gendocs` | **Sinh lại `docs/config-reference.md`** từ bảng mô tả trong mã nguồn. Chạy sau mỗi lần sửa mô tả một trường — có test ép tài liệu phải khớp mã nguồn |
+| `dotnet run --project Server/CtxdServer.csproj -c Release -- genformations` | **Sinh lại 4 đội hình dựng sẵn**, giữ nguyên đội hình bạn tự soạn, sao lưu `.bak` trước khi ghi. Chi tiết: [mục 6](#6-lệnh-genformations--sinh-lại-4-đội-hình-dựng-sẵn) |
+
+### Hạn chế đã biết của bàn công cụ
+
+Ghi thẳng ra đây để không ai mất công đi truy — **không cái nào làm hỏng dữ liệu**, nhưng
+không biết trước thì dễ hoảng:
+
+1. **`roster.json` sẽ ĐỔI ĐỊNH DẠNG ở lần bấm Lưu đầu tiên** — từ khoảng **77 dòng thành
+   ~152 dòng**. Công cụ dựng lại file từ cây JSON nên nó xếp theo lối chung của mình.
+   **Nội dung không đổi một chữ** (có test khoá), chỉ là hình thức file trông khác đi, và
+   `git diff` lần ấy sẽ rất dài. Bản cũ nằm ở `roster.json.bak` cạnh đó.
+2. **Xoá một màn chơi KHÔNG xoá file `<Id>.json`.** Thẻ màn biến khỏi `stages.json`, nhưng
+   file kịch bản vẫn nằm nguyên trên đĩa. Tương tự, **đổi `Id` của màn thì sinh ra file mới**
+   và file cũ **ở lại**. Cố ý: xoá file thật là việc không hoàn tác được, còn một file thừa
+   nằm đó thì vô hại. Muốn sạch thì tự xoá tay.
+3. **Tướng dùng đội hình thư viện thì KHÔNG dùng được phó tướng** — khai cả `FormationId`
+   lẫn `Deputy` thì phó tướng bị bỏ qua. Đây là hạn chế của *game*, không phải của công cụ;
+   xem đầy đủ ở [mục 5](#5-hạn-chế-đã-biết). Bộ soát lỗi sẽ cảnh báo.
+4. **Ngăn xếp hoàn tác KHÔNG sống qua lần Unity biên dịch lại mã.** Sửa một dòng C# (hay chỉ
+   cần Unity nhập lại asset) là `Ctrl+Z` mất hết bước. **Dữ liệu đang sửa dở thì KHÔNG mất** —
+   nó được gói lại và khôi phục, kèm một dòng báo. Chỉ riêng lịch sử lùi là đứt.
+5. **Chỉ tab Đội hình có `Ctrl+Z`.** Ba tab kia chưa có ngăn xếp hoàn tác — bấm `Ctrl+Z` ở
+   đó sẽ hiện một dòng nói vậy. Muốn bỏ hết thay đổi chưa lưu thì bấm **`Nạp lại từ đĩa`**.
+
+---
+
 ## 1. Ba điều dễ hiểu sai nhất
 
 Đọc kỹ ba mục này trước khi xếp ô đầu tiên. Không có ba mục này thì gần như chắc chắn
@@ -311,6 +381,8 @@ dotnet run --project Server/CtxdServer.csproj -c Release -- genformations
 
 ## Tham chiếu
 
+- **Sửa bằng chuột thay vì gõ JSON**: mục [Mở bàn công cụ](#mở-bàn-công-cụ--cách-dễ-nhất-không-phải-gõ-json)
+  — menu `CTXD ▸ Bàn Công Cụ` trong Unity.
 - **Tra cứu TẤT CẢ trường config** (không riêng đội hình — cả tướng, chiến pháp, màn chơi…):
   **[config-reference.md](config-reference.md)**. Tài liệu này dạy CÁCH LÀM có ví dụ; file kia
   là bảng tra CHÍNH XÁC từng trường, sinh tự động nên luôn khớp mã nguồn — và đó không phải
@@ -318,8 +390,10 @@ dotnet run --project Server/CtxdServer.csproj -c Release -- genformations
   bộ test **đỏ** kèm câu bảo chạy lại `gendocs`.
 - **Soát lỗi dữ liệu config**: mục [4.1](#41-lệnh-validate--bắt-máy-dò-hộ-không-cần-vào-trận) —
   một lệnh quét sạch `Server/data/`, bắt được cả lỗi gõ sai tên trường mà game vốn nuốt im lặng.
-- Bản thiết kế đầy đủ (có phần bối cảnh và bộ công cụ Unity **chưa làm**):
+- Bản thiết kế đầy đủ (bối cảnh và lý do từng quyết định):
   `docs/superpowers/specs/2026-08-16-config-workbench-design.md`
-- Mã nguồn đọc file: `Server/FormationLoader.cs` · nối vào tướng: `Server/ScenarioLoader.cs`
+- Mã nguồn bàn công cụ: `Assets/Ctxd/Editor/Workbench/` (phần vẽ) ·
+  `Assets/Ctxd/Config/` (mọi luật, thuần C#, có test)
+- Mã nguồn đọc file: `Assets/Ctxd/Config/FormationLoader.cs` · nối vào tướng: `Server/ScenarioLoader.cs`
 - Mã nguồn dựng đội hình: `Assets/Ctxd/Battle/Sim/Formation.cs` (`FromCells`) ·
   vẽ trên sân: `Assets/Ctxd/Battle/BattleSideField.cs`

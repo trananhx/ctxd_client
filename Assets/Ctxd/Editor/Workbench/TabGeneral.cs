@@ -61,6 +61,12 @@ namespace Ctxd.EditorTools
 
         ConfigIssue _choXem;
 
+        /// <summary>Canh chừng file đang mở bị sửa từ bên ngoài cửa sổ.</summary>
+        readonly TheoDoiFile _theoDoi = new TheoDoiFile();
+
+        /// <summary>Lời báo "file vừa bị sửa từ bên ngoài mà bạn đang có việc dở" — hiện tới khi tự tắt.</summary>
+        string _canhBaoNgoai;
+
         /// <summary>Việc người dùng vừa bấm, XỬ LÝ Ở CUỐI <see cref="Draw"/>: hộp thoại "còn thay đổi
         /// chưa lưu" là modal, mà bật nó lên giữa chừng thì các nhóm layout của IMGUI đang mở dở —
         /// và mấy việc này còn đổi số phần tử của danh sách đang vẽ.</summary>
@@ -74,7 +80,17 @@ namespace Ctxd.EditorTools
 
         public string Title => "Tướng & Chiến pháp";
 
+        public string MoTa => "Sửa chỉ số tướng và SOẠN CHIẾN PHÁP bằng form: mỗi bước là "
+                            + "chọn ai → điều kiện → làm gì. Ghi vào roster.json hoặc một file màn chơi.";
+
         public bool Dirty => _mh != null && _mh.Dirty;
+
+        /// <summary>Tab này CHƯA có ngăn xếp hoàn tác — nói thẳng ra kèm đường lùi thật sự dùng được.
+        /// <para>Sửa một trường ở đây là ghi thẳng vào cây JSON qua <see cref="FieldDrawer"/>, không
+        /// đi qua một chỗ hẹp nào để mà chụp ảnh trước-sau. Dựng ngăn xếp cho nó là việc riêng chứ
+        /// không phải một dòng, nên thà nói thật còn hơn nuốt phím Ctrl+Z trong im lặng.</para></summary>
+        public string HoanTac()
+            => "Tab này chưa có hoàn tác. Muốn bỏ hết thay đổi chưa lưu thì bấm \"Nạp lại từ đĩa\".";
 
         public bool Save(out string error)
         {
@@ -97,14 +113,27 @@ namespace Ctxd.EditorTools
 
         /// <summary>Khay soát lỗi trỏ tới một chỗ trong file tướng: mở đúng tướng.
         /// <para>Chuyển TƯỚNG không mất gì (mọi sửa đổi vẫn nằm trong tài liệu), nên ở đây nhảy
-        /// thẳng. Chuyển FILE thì mới mất, nên chỉ ghi lại lời nhắn và để người dùng tự bấm.</para></summary>
+        /// thẳng. Chuyển FILE thì mới mất, nên chỉ ghi lại lời nhắn và để người dùng tự bấm.</para>
+        /// <para>Việc nhảy để dành tới lần VẼ kế tiếp: người dùng bấm dòng lỗi lúc đang đứng ở tab
+        /// khác, mà tab này chỉ đọc file ở lần vẽ đầu tiên của nó — làm ngay tại đây thì chưa có
+        /// tướng nào để mà chọn.</para></summary>
         public void Reveal(ConfigIssue issue)
         {
             _choXem = issue;
-            if (issue == null || _mh == null) return;
-            if (!string.Equals(issue.File, _file, StringComparison.OrdinalIgnoreCase)) return;
+            _choXemChuaXu = issue != null;
+        }
 
-            int i = _mh.ChiSoTheoDuong(issue.Path);
+        /// <summary>Còn một lời nhắn của khay soát lỗi chưa kịp đem ra chọn tướng.</summary>
+        bool _choXemChuaXu;
+
+        void ThuChiChoXem()
+        {
+            if (!_choXemChuaXu) return;
+            _choXemChuaXu = false;
+            if (_choXem == null || _mh == null) return;
+            if (!string.Equals(_choXem.File, _file, StringComparison.OrdinalIgnoreCase)) return;
+
+            int i = _mh.ChiSoTheoDuong(_choXem.Path);
             if (i >= 0) _mh.Selected = i;
         }
 
@@ -171,6 +200,7 @@ namespace Ctxd.EditorTools
             if (FieldDrawer.BatDauFrame() && _mh != null) _mh.DanhDauSua();
 
             NapNeuCan(w.DataDir);
+            ThuChiChoXem();
 
             // Vẽ TRƯỚC MỌI THỨ, kể cả trước lời báo lỗi nạp: đây là câu duy nhất cho người dùng biết
             // họ vừa đi qua một lần biên dịch lại và đang cầm cái gì trong tay.
@@ -179,6 +209,13 @@ namespace Ctxd.EditorTools
                 EditorGUILayout.Space(4f);
                 EditorGUILayout.HelpBox(_canhBaoPhien, MessageType.Warning);
                 if (GUILayout.Button("Đã hiểu", GUILayout.Width(90f))) _canhBaoPhien = null;
+            }
+
+            if (!string.IsNullOrEmpty(_canhBaoNgoai))
+            {
+                EditorGUILayout.Space(4f);
+                EditorGUILayout.HelpBox(_canhBaoNgoai, MessageType.Warning);
+                if (GUILayout.Button("Đã hiểu", GUILayout.Width(90f))) _canhBaoNgoai = null;
             }
 
             VeKhungXungDot();
@@ -391,6 +428,7 @@ namespace Ctxd.EditorTools
             EditorGUILayout.LabelField(muc.Duong + "  —  " + muc.Nhan, EditorStyles.boldLabel);
 
             _cuonForm = EditorGUILayout.BeginScrollView(_cuonForm);
+            FieldDrawer.DatToSang(DuongToSang());
             // Khoá gập/mở dùng chung cho MỌI tướng ("tuong.Skill2" chứ không "guanyu.Skill2"): mở
             // Skill2 ra rồi lướt qua từng tướng thì nó phải ở nguyên đó, không đóng sập mỗi lần bấm.
             bool doi = FieldDrawer.VeCaBang(ConfigSchema.Get("general"), muc.Obj, _kho, "tuong", 0);
@@ -399,6 +437,18 @@ namespace Ctxd.EditorTools
             if (doi) _mh.DanhDauSua();
 
             EditorGUILayout.EndVertical();
+        }
+
+        /// <summary>Đường dẫn của chỗ sai để bộ vẽ ô nhập tô khung vàng đúng một ô — "" = không tô.
+        /// <para>Chỉ tô khi lời nhắn đang trỏ vào ĐÚNG file VÀ ĐÚNG tướng đang mở. Người dùng bấm
+        /// sang tướng khác là tắt ngay: một khung vàng đứng nguyên chỗ cũ trên một tướng chẳng có
+        /// lỗi gì sẽ khiến họ "sửa" một thứ vốn không sai.</para></summary>
+        string DuongToSang()
+        {
+            if (_choXem == null || _mh == null) return "";
+            if (!string.Equals(_choXem.File, _file, StringComparison.OrdinalIgnoreCase)) return "";
+            int i = _mh.ChiSoTheoDuong(_choXem.Path);
+            return i >= 0 && i == _mh.Selected ? _choXem.Path : "";
         }
 
         // ── Thanh dưới ───────────────────────────────────────────────────────────
@@ -525,11 +575,24 @@ namespace Ctxd.EditorTools
 
         // ── Nạp ──────────────────────────────────────────────────────────────────
 
+        /// <summary>Đọc file nếu chưa đọc, hoặc nếu file trên đĩa vừa bị người khác sửa.
+        /// <para>Đọc MỘT LẦN rồi thôi là chưa đủ: tab FX sửa đúng những file này, và lệnh dòng lệnh
+        /// hay <c>git checkout</c> cũng đụng vào chúng. Đang có sửa đổi chưa lưu thì KHÔNG tự nạp lại
+        /// — chỉ kêu lên, vì nạp lại là xoá việc của người dùng để đổi lấy việc của người khác.</para></summary>
         void NapNeuCan(string dir)
         {
-            if (_daThuNap && string.Equals(_dir, dir, StringComparison.Ordinal)) return;
+            if (_daThuNap && string.Equals(_dir, dir, StringComparison.Ordinal))
+            {
+                if (_theoDoi.DaDoi(_dir, _file, _dauFileLucNap) == null) return;
+                if (Dirty)
+                {
+                    _canhBaoNgoai = TheoDoiFile.CauCanhBao(_file);
+                    return;
+                }
+            }
             _dir = dir;
             _daThuNap = true;                    // nạp hỏng thì ĐỪNG thử lại mỗi frame
+            _canhBaoNgoai = null;
             _phienXungDot = null;
 
             _kho = ArtCatalog.Doc(dir, CtxdWorkbench.KhoNgoaiHinh());
@@ -555,6 +618,7 @@ namespace Ctxd.EditorTools
             if (json == null) _loiNap = $"không đọc được '{file}' trong '{_dir}'.";
             // Chụp dấu NGAY SAU khi đọc, để lần khôi phục sau còn biết file có bị ai đụng vào không.
             _dauFileLucNap = ConfigDocStore.DauFile(_dir, file);
+            _theoDoi.DatLai();
             if (_mh != null && _mh.Tuong.Count > 0) _mh.Selected = 0;
         }
 

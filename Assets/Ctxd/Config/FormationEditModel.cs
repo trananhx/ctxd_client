@@ -82,10 +82,15 @@ namespace Ctxd.Config
         /// Đây là cách NHÌN, không phải nội dung — nên bật tắt không làm bẩn và không sinh bước hoàn tác.</summary>
         public bool TheChien { get; set; }
 
-        /// <summary>Có sửa đổi chưa lưu hay không, tức nội dung trong RAM có KHÁC bản trên đĩa không.
-        /// <para>Lùi về đúng nội dung đã ghi ra đĩa (dù nó nằm giữa lịch sử) → sạch trở lại. Lùi QUA
-        /// điểm lưu → bẩn lại, vì RAM lúc đó lại khác đĩa. Và nếu ngăn xếp đã tràn thì lùi hết cũng
-        /// không về được bản gốc, nên vẫn báo bẩn — đúng sự thật, không phải phỏng đoán an toàn.</para></summary>
+        /// <summary>Có sửa đổi chưa lưu hay không.
+        /// <para><b>Đo theo ĐƯỜNG ĐI, không phải theo nội dung:</b> mỗi lần sửa được cấp một "vân
+        /// tay" chưa từng dùng, và bẩn nghĩa là vân tay bây giờ khác vân tay lúc ghi ra đĩa. Hệ quả
+        /// phải biết: thêm một ô rồi tự tay xoá nó đi vẫn báo BẨN, dù nội dung đã y hệt bản trên đĩa.
+        /// Đó là chọn lựa cố ý — so nội dung thì phải chép cả đội hình ra để đối chiếu mỗi lần vẽ,
+        /// mà báo bẩn oan chỉ tốn một lần bấm Lưu thừa, còn báo sạch oan là mất dữ liệu.</para>
+        /// <para>Lùi về đúng trạng thái đã ghi ra đĩa (dù nó nằm giữa lịch sử) thì vân tay khớp lại →
+        /// sạch. Lùi QUA điểm lưu → bẩn lại. Và nếu ngăn xếp đã tràn thì lùi hết cũng không về được
+        /// bản gốc, nên vẫn báo bẩn — đúng sự thật, không phải phỏng đoán an toàn.</para></summary>
         public bool Dirty => _rev != _savedRev;
 
         /// <summary>Còn bước để lùi hay không — tab dùng để làm mờ nút Hoàn tác.</summary>

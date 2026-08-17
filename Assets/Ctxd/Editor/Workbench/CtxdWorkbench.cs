@@ -18,10 +18,21 @@ namespace Ctxd.EditorTools
         /// <summary>Nhãn trên nút tab.</summary>
         string Title { get; }
 
+        /// <summary>MỘT DÒNG nói tab này làm gì, cho ô lớn ở trang chào. Đây là câu đầu tiên người
+        /// được bàn giao đọc, nên viết cho người KHÔNG biết lập trình.</summary>
+        string MoTa { get; }
+
         /// <summary>Có sửa đổi chưa ghi ra đĩa hay không — cửa sổ dùng để bật chỉ báo "● chưa lưu".</summary>
         bool Dirty { get; }
 
         void Draw(CtxdWorkbench w);
+
+        /// <summary>Lùi một bước (Ctrl+Z). Trả về <c>null</c>/"" khi đã lùi xong; ngược lại là câu
+        /// giải thích VÌ SAO không lùi được, để cửa sổ hiện lên.
+        /// <para>Trả về câu chữ chứ không phải <c>false</c> là cố ý: "bấm Ctrl+Z mà không có gì xảy
+        /// ra" là lúc người dùng đinh ninh mình vừa lùi được một bước, và hai lý do "hết bước rồi"
+        /// với "tab này chưa có hoàn tác" dẫn tới hai việc phải làm khác hẳn nhau.</para></summary>
+        string HoanTac();
 
         /// <summary>Ghi phần dữ liệu của tab. false + <paramref name="error"/> nói rõ vì sao;
         /// "lưu thất bại" trong im lặng đúng là căn bệnh mà cả công cụ này sinh ra để chữa.</summary>
@@ -60,8 +71,12 @@ namespace Ctxd.EditorTools
         /// Project, nên khai một chỗ ở đây thay vì gõ lại đường dẫn ấy trong tab.</para></summary>
         internal const string ThuMucNgoaiHinh = "Ctxd/Sample/Visuals";
 
+        /// <summary>Giá trị của <see cref="_tab"/> nghĩa là "đang ở TRANG CHÀO", không ở tab nào.
+        /// Đây là thứ người được bàn giao nhìn thấy ĐẦU TIÊN khi mở cửa sổ lần đầu.</summary>
+        const int TrangChao = -1;
+
         IWorkbenchTab[] _tabs;
-        int _tab;
+        int _tab = TrangChao;
 
         string _dataDir = "";
         readonly List<ConfigIssue> _issues = new List<ConfigIssue>();
@@ -96,8 +111,10 @@ namespace Ctxd.EditorTools
 
             // Nhận lại việc đang làm dở của TRƯỚC lần nạp miền ứng dụng. Trường thường của C# không
             // sống qua đó được — cả mảng _tabs cũng vừa bị vứt đi và dựng lại ngay ở trên.
-            _tab = SessionState.GetInt(KhoaTab, 0);
-            if (_tab < 0 || _tab >= _tabs.Length) _tab = 0;
+            // Mặc định là TRANG CHÀO: lần mở đầu tiên phải là màn hình giải thích, không phải một
+            // tab bất kỳ mà người mới không hiểu mình đang nhìn cái gì.
+            _tab = SessionState.GetInt(KhoaTab, TrangChao);
+            if (_tab < TrangChao || _tab >= _tabs.Length) _tab = TrangChao;
             for (int i = 0; i < _tabs.Length; i++)
                 _tabs[i].KhoiPhucPhien(SessionState.GetString(KhoaPhien(i), ""));
         }
@@ -139,14 +156,15 @@ namespace Ctxd.EditorTools
             Soat();
         }
 
-        /// <summary>Bốn tab của bản thiết kế.</summary>
+        /// <summary>Bốn tab của bản thiết kế. <b>Thứ tự PHẢI khớp với <see cref="TabBanCongCu"/></b> —
+        /// bộ định tuyến khay lỗi trả về đúng những con số ấy làm chỉ số của mảng này.</summary>
         static IWorkbenchTab[] TaoCacTab()
             => new IWorkbenchTab[]
             {
-                new TabFormation(),
-                new TabGeneral(),
-                new TabStage(),
-                new TabFx(),
+                new TabFormation(),     // TabBanCongCu.DoiHinh  = 0
+                new TabGeneral(),       // TabBanCongCu.Tuong    = 1
+                new TabStage(),         // TabBanCongCu.ManChoi  = 2
+                new TabFx(),            // TabBanCongCu.Fx       = 3
             };
 
         void OnGUI()
@@ -157,14 +175,160 @@ namespace Ctxd.EditorTools
             // Đặt mỗi frame vì nó rẻ và vì không có một chỗ nào khác biết chắc khi nào cờ bẩn đổi.
             hasUnsavedChanges = CoTabBan();
 
+            // Chỉ trang chào mới cần biết chuột đang ở đâu (ô lớn sáng lên khi rê tới). Bật cờ này ở
+            // mọi tab là bắt cửa sổ vẽ lại theo từng điểm ảnh con trỏ đi qua, kể cả lúc sân đội hình
+            // đang có hàng trăm ô.
+            wantsMouseMove = _tab == TrangChao;
+
+            BatPhimTat();
+
             VeThanhTren();
             VeDongDuLieu();
 
             _cuonThan = EditorGUILayout.BeginScrollView(_cuonThan, GUILayout.ExpandHeight(true));
-            _tabs[_tab].Draw(this);
+            if (_tab == TrangChao) VeTrangChao();
+            else _tabs[_tab].Draw(this);
             EditorGUILayout.EndScrollView();
 
             VeKhayLoi();
+
+            LamViecPhimTat();
+            DoiTabNeuXin();
+        }
+
+        /// <summary>Tab người dùng vừa bấm sang, ĐỔI Ở CUỐI frame. <see cref="KhongDoi"/> = không xin gì.
+        /// <para>Đổi ngay giữa chừng thì nửa sau của lần vẽ này là của tab MỚI trong khi bố cục đã đo
+        /// theo tab CŨ — trang chào có bốn ô, một tab có hàng trăm, nên chênh lệch là chắc chắn và
+        /// IMGUI kêu "Getting control N's position in a group with only N controls".</para></summary>
+        const int KhongDoi = int.MinValue;
+
+        int _xinTab = KhongDoi;
+
+        void XinDoiTab(int tab)
+        {
+            if (tab != _tab) _xinTab = tab;
+        }
+
+        void DoiTabNeuXin()
+        {
+            if (_xinTab == KhongDoi) return;
+            _tab = _xinTab;
+            _xinTab = KhongDoi;
+            Repaint();
+        }
+
+        // ── Phím tắt ─────────────────────────────────────────────────────────────
+        //
+        //  Bắt phím ở ĐẦU frame nhưng LÀM ở cuối frame. Lý do đúng như mọi chỗ khác trong bàn công
+        //  cụ: hoàn tác đổi số ô vẽ ra, mà IMGUI đo bố cục ở sự kiện Layout rồi vẽ lại y hệt ở các
+        //  sự kiện sau trong CÙNG một frame — sửa dữ liệu giữa chừng là "Getting control N's
+        //  position in a group with only N controls" và cả lần vẽ bị bỏ dở.
+
+        enum PhimTat { Khong, Luu, HoanTac }
+
+        PhimTat _xinPhim;
+
+        void BatPhimTat()
+        {
+            var e = Event.current;
+            if (e == null || e.type != EventType.KeyDown) return;
+
+            // Ctrl+S: nhận cả khi con trỏ đang nằm trong một ô nhập — không ô nhập nào của Unity
+            // dùng tổ hợp này, và "gõ xong bấm Ctrl+S ngay" mới là thói quen thật của người dùng.
+            if (e.keyCode == KeyCode.S && (e.control || e.command))
+            {
+                _xinPhim = PhimTat.Luu;
+                e.Use();
+                return;
+            }
+
+            // Ctrl+Z thì NGƯỢC LẠI: đang gõ trong ô nhập thì phím ấy là của ô nhập (hoàn tác chữ vừa
+            // gõ), cướp nó đi là người dùng mất luôn cách sửa một chữ lỡ tay.
+            if (e.keyCode == KeyCode.Z && (e.control || e.command) && GUIUtility.keyboardControl == 0)
+            {
+                _xinPhim = PhimTat.HoanTac;
+                e.Use();
+            }
+        }
+
+        void LamViecPhimTat()
+        {
+            if (_xinPhim == PhimTat.Khong) return;
+            var phim = _xinPhim;
+            _xinPhim = PhimTat.Khong;
+
+            if (phim == PhimTat.Luu) { Luu(); return; }
+
+            if (_tab == TrangChao)
+            {
+                ShowNotification(new GUIContent("Trang chào không có gì để hoàn tác"));
+                return;
+            }
+            string vi_sao = _tabs[_tab].HoanTac();
+            if (!string.IsNullOrEmpty(vi_sao)) ShowNotification(new GUIContent(vi_sao));
+            Repaint();
+        }
+
+        // ── Trang chào ───────────────────────────────────────────────────────────
+
+        /// <summary>Màn hình đầu tiên: bốn ô lớn dẫn vào bốn tab, mỗi ô một câu nói tab đó làm gì.
+        /// <para>Không phải trang trí. Người được bàn giao mở cửa sổ này lần đầu mà thấy ngay một
+        /// cái sân kẻ ô với ba chục cái nút thì họ đóng lại và quay về sửa JSON bằng Notepad — đúng
+        /// thứ cả nhánh công cụ này sinh ra để thay thế.</para></summary>
+        void VeTrangChao()
+        {
+            if (Event.current.type == EventType.MouseMove) Repaint();   // ô lớn sáng lên khi rê chuột tới
+
+            EditorGUILayout.Space(10f);
+            GUILayout.Label("Bàn Công Cụ Config", TieuDeStyle);
+            GUILayout.Label(
+                "Sửa mọi thứ trong Server/data mà không phải gõ JSON. Chọn một việc để bắt đầu — "
+                + "mọi tab đều có nút Lưu riêng, và mọi lần Lưu đều để lại bản lùi .bak cạnh file.",
+                MoTaStyle);
+            EditorGUILayout.Space(12f);
+
+            for (int i = 0; i < _tabs.Length; i++) VeOTrangChao(i);
+
+            EditorGUILayout.Space(14f);
+            EditorGUILayout.LabelField("Phím tắt: Ctrl+S lưu · Ctrl+Z hoàn tác · Delete xoá ô đang chọn (tab Đội hình).",
+                                       EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("Nút \"Soát lỗi\" ở góc trên phải rà toàn bộ thư mục dữ liệu; bấm một dòng "
+                                     + "trong khay kết quả là nhảy thẳng tới chỗ sai.", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("Hướng dẫn đầy đủ cho người không biết lập trình: docs/formations-guide.md",
+                                       EditorStyles.miniLabel);
+        }
+
+        void VeOTrangChao(int i)
+        {
+            var o = GUILayoutUtility.GetRect(0f, 74f, GUILayout.ExpandWidth(true));
+            o = new Rect(o.x + 6f, o.y + 3f, o.width - 12f, o.height - 6f);
+
+            bool trong_o = o.Contains(Event.current.mousePosition);
+            if (Event.current.type == EventType.Repaint)
+            {
+                EditorGUI.DrawRect(o, trong_o ? new Color(0.30f, 0.34f, 0.40f) : new Color(0.24f, 0.25f, 0.27f));
+                EditorGUI.LabelField(new Rect(o.x + 14f, o.y + 10f, o.width - 28f, 22f),
+                                     (i + 1) + ". " + _tabs[i].Title, OTieuDeStyle);
+                EditorGUI.LabelField(new Rect(o.x + 14f, o.y + 34f, o.width - 28f, 34f),
+                                     _tabs[i].MoTa, OMoTaStyle);
+
+                // Chấm "chưa lưu" NGAY TRÊN Ô: trang chào là chỗ duy nhất thấy được cả bốn tab một
+                // lượt, nên nó phải trả lời được câu "tôi còn bỏ dở việc ở đâu".
+                if (_tabs[i].Dirty)
+                {
+                    var cu = GUI.color;
+                    GUI.color = new Color(1f, 0.72f, 0.2f);
+                    EditorGUI.LabelField(new Rect(o.xMax - 110f, o.y + 10f, 100f, 20f), "● chưa lưu",
+                                         EditorStyles.boldLabel);
+                    GUI.color = cu;
+                }
+            }
+            EditorGUIUtility.AddCursorRect(o, MouseCursor.Link);
+            if (Event.current.type == EventType.MouseDown && trong_o)
+            {
+                XinDoiTab(i);
+                Event.current.Use();
+            }
         }
 
         // ── Thanh trên ───────────────────────────────────────────────────────────
@@ -173,21 +337,31 @@ namespace Ctxd.EditorTools
         {
             EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
 
+            if (GUILayout.Toggle(_tab == TrangChao, new GUIContent("Trang chào",
+                    "Màn hình giới thiệu bốn tab — chỗ bắt đầu cho người mới nhận bàn giao."),
+                    EditorStyles.toolbarButton, GUILayout.Width(90f)))
+                XinDoiTab(TrangChao);
+
             for (int i = 0; i < _tabs.Length; i++)
             {
-                bool chon = GUILayout.Toggle(_tab == i, _tabs[i].Title, EditorStyles.toolbarButton,
-                                             GUILayout.Width(170f));
-                if (chon) _tab = i;
+                bool chon = GUILayout.Toggle(_tab == i, new GUIContent(_tabs[i].Title, _tabs[i].MoTa),
+                                             EditorStyles.toolbarButton, GUILayout.Width(160f));
+                if (chon) XinDoiTab(i);
             }
 
             GUILayout.FlexibleSpace();
 
-            if (GUILayout.Button("Soát lỗi", EditorStyles.toolbarButton, GUILayout.Width(80f)))
+            if (GUILayout.Button(new GUIContent("Soát lỗi", "Rà TOÀN BỘ thư mục dữ liệu và kể ra mọi "
+                    + "chỗ sai kèm gợi ý sửa. Bấm một dòng trong khay kết quả để nhảy tới chỗ ấy."),
+                    EditorStyles.toolbarButton, GUILayout.Width(80f)))
                 Soat();
 
             bool ban = CoTabBan();
             using (new EditorGUI.DisabledScope(!ban))
-                if (GUILayout.Button("Lưu", EditorStyles.toolbarButton, GUILayout.Width(60f)))
+                if (GUILayout.Button(new GUIContent("Lưu", _tab == TrangChao
+                        ? "Ctrl+S — ghi ra đĩa phần chưa lưu của MỌI tab."
+                        : "Ctrl+S — ghi ra đĩa phần chưa lưu của tab đang mở."),
+                        EditorStyles.toolbarButton, GUILayout.Width(60f)))
                     Luu();
 
             // Chỉ báo chỉ chiếm chỗ khi thật sự có gì chưa lưu — một chấm đứng đó mãi mãi thì mắt
@@ -283,29 +457,21 @@ namespace Ctxd.EditorTools
             EditorGUILayout.EndHorizontal();
         }
 
-        /// <summary>Chuyển sang tab CHỦ QUẢN của file rồi giao chỗ sai cho tab. Cửa sổ không biết
-        /// bên trong tab có gì, nên nó chỉ mở đúng ngăn kéo và đưa mảnh giấy vào.</summary>
+        /// <summary>Chuyển sang tab CHỦ QUẢN của chỗ sai rồi giao mảnh giấy cho tab. Cửa sổ không
+        /// biết bên trong tab có gì, nên nó chỉ mở đúng ngăn kéo.
+        /// <para>Việc chọn ngăn kéo nào nằm ở <see cref="KhayLoiDinhTuyen"/> — lớp thuần C# có test —
+        /// chứ không ở đây: luật "lỗi mã hình thì về tab FX dù nó nằm trong roster.json" là thứ dễ
+        /// làm sai nhất trong cả việc định tuyến.</para>
+        /// <para>Đang ở trang chào mà không đoán ra tab thì mở tab đầu tiên, chứ đừng để người dùng
+        /// bấm một dòng lỗi rồi vẫn ngồi nhìn trang chào không hiểu vừa xảy ra chuyện gì.</para></summary>
         void NhayToi(ConfigIssue issue)
         {
-            int dich = TabChuaFile(issue.File);
-            if (dich >= 0) _tab = dich;
-            _tabs[_tab].Reveal(issue);
+            int dich = (int)KhayLoiDinhTuyen.Tab(issue);
+            if (dich < 0 || dich >= _tabs.Length) dich = _tab == TrangChao ? 0 : _tab;
+            XinDoiTab(dich);
+            _tabs[dich].Reveal(issue);
             Repaint();
         }
-
-        /// <summary>-1 = không tab nào nhận file này (thư mục hỏng, file lạ) → đứng yên tại tab hiện tại.</summary>
-        static int TabChuaFile(string file)
-        {
-            if (string.IsNullOrEmpty(file)) return -1;
-            if (Trung(file, Ctxd.Server.FormationLoader.FileName)) return 0;
-            if (Trung(file, "roster.json")) return 1;
-            // stages.json và MỌI file kịch bản còn lại đều thuộc màn chơi.
-            if (Trung(file, "stages.json") || file.EndsWith(".json", System.StringComparison.OrdinalIgnoreCase))
-                return 2;
-            return -1;
-        }
-
-        static bool Trung(string a, string b) => string.Equals(a, b, System.StringComparison.OrdinalIgnoreCase);
 
         // ── Hành động ────────────────────────────────────────────────────────────
 
@@ -326,9 +492,30 @@ namespace Ctxd.EditorTools
             Repaint();
         }
 
+        /// <summary>Nút Lưu / Ctrl+S. Ở một tab thì ghi phần của tab ấy; ở TRANG CHÀO thì ghi mọi tab
+        /// còn dở, vì lúc đó không có "tab đang mở" nào để mà ghi — và trang chào chính là chỗ liệt
+        /// kê ra tab nào đang dở.</summary>
         void Luu()
         {
             _loiLuu = "";
+
+            if (_tab == TrangChao)
+            {
+                var hong = new List<string>();
+                int xong = 0;
+                foreach (var t in _tabs)
+                {
+                    if (!t.Dirty) continue;
+                    string e;
+                    if (t.Save(out e)) xong++;
+                    else hong.Add(t.Title + ": " + (string.IsNullOrEmpty(e) ? "không rõ vì sao." : e));
+                }
+                if (hong.Count > 0) _loiLuu = string.Join("\n", hong);
+                ShowNotification(new GUIContent(xong == 0 ? "Không có gì để lưu" : "Đã lưu " + xong + " tab"));
+                Soat();
+                return;
+            }
+
             string loi;
             if (!_tabs[_tab].Save(out loi))
             {
@@ -407,6 +594,56 @@ namespace Ctxd.EditorTools
                     _loi.normal.textColor = new Color(1f, 0.45f, 0.4f);
                 }
                 return _loi;
+            }
+        }
+
+        // ── Kiểu vẽ của trang chào ───────────────────────────────────────────────
+
+        static GUIStyle _tieuDe, _moTa, _oTieuDe, _oMoTa;
+
+        static GUIStyle TieuDeStyle
+        {
+            get
+            {
+                if (_tieuDe == null)
+                    _tieuDe = new GUIStyle(EditorStyles.boldLabel) { fontSize = 20 };
+                return _tieuDe;
+            }
+        }
+
+        static GUIStyle MoTaStyle
+        {
+            get
+            {
+                if (_moTa == null)
+                    _moTa = new GUIStyle(EditorStyles.label) { wordWrap = true };
+                return _moTa;
+            }
+        }
+
+        static GUIStyle OTieuDeStyle
+        {
+            get
+            {
+                if (_oTieuDe == null)
+                {
+                    _oTieuDe = new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 };
+                    _oTieuDe.normal.textColor = new Color(0.93f, 0.94f, 0.96f);
+                }
+                return _oTieuDe;
+            }
+        }
+
+        static GUIStyle OMoTaStyle
+        {
+            get
+            {
+                if (_oMoTa == null)
+                {
+                    _oMoTa = new GUIStyle(EditorStyles.label) { wordWrap = true };
+                    _oMoTa.normal.textColor = new Color(0.76f, 0.78f, 0.82f);
+                }
+                return _oMoTa;
             }
         }
     }

@@ -11,6 +11,14 @@ Tài liệu này là **bảng tra cứu từng trường** — đầy đủ như
 đội hình từ đầu, có ví dụ chạy được và danh sách bẫy, xem
 **[hướng dẫn xếp đội hình](formations-guide.md)** trước — quay lại đây để tra một trường cụ thể.
 
+> **Không muốn gõ JSON?** Mở dự án bằng Unity rồi vào menu **`CTXD` ▸ `Bàn Công Cụ`** —
+> một cửa sổ 4 tab sửa được mọi thứ dưới đây bằng chuột, kèm nút soát lỗi bấm là nhảy
+> tới đúng chỗ sai. Hướng dẫn cho người không biết lập trình:
+> **[Mở bàn công cụ](formations-guide.md#mở-bàn-công-cụ--cách-dễ-nhất-không-phải-gõ-json)**.
+> Ba lệnh dòng lệnh dùng được mà **không cần Unity**: `validate` (soát lỗi toàn bộ dữ liệu,
+> thoát mã 1 nếu có lỗi) · `gendocs` (sinh lại chính file này) · `genformations` (sinh lại
+> 4 đội hình dựng sẵn).
+
 ## Mục lục
 
 - [Đội hình](#đội-hình) — `formations.json`

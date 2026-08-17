@@ -94,7 +94,7 @@ namespace Ctxd.EditorTools
         /// <summary>Việc sửa cả THƯ VIỆN mà người dùng vừa bấm. Cũng để dành tới cuối
         /// <see cref="Draw"/> và cùng một lý do với <see cref="_xinMo"/>, cộng một lý do nữa: ba
         /// việc này đổi số phần tử của danh sách, mà vòng lặp vẽ danh sách đang chạy dở.</summary>
-        enum Lenh { Khong, Them, NhanBan, Xoa, DoiId, GiuBanDia, DungBanSuaDo }
+        enum Lenh { Khong, Them, NhanBan, Xoa, DoiId, GiuBanDia, DungBanSuaDo, NapLai }
 
         Lenh _xinLenh;
 
@@ -102,6 +102,12 @@ namespace Ctxd.EditorTools
 
         /// <summary>Chuỗi phiên nhận từ cửa sổ lúc <c>OnEnable</c>, chờ áp khi đã nạp xong thư viện.</summary>
         string _phienCho;
+
+        /// <summary>Canh chừng formations.json bị sửa từ bên ngoài cửa sổ.</summary>
+        readonly TheoDoiFile _theoDoi = new TheoDoiFile();
+
+        /// <summary>Lời báo "file vừa bị sửa từ bên ngoài mà bạn đang có việc dở" — hiện tới khi tự tắt.</summary>
+        string _canhBaoNgoai;
 
         /// <summary>Lời báo "vừa qua một lần biên dịch lại" — hiện cho tới khi người dùng tự tắt.
         /// Khôi phục trong IM LẶNG cũng nguy hiểm gần bằng mất trong im lặng: người dùng phải biết
@@ -111,6 +117,9 @@ namespace Ctxd.EditorTools
         // ── Giao kèo với cửa sổ ──────────────────────────────────────────────────
 
         public string Title => "Đội hình";
+
+        public string MoTa => "Kéo thả ô quân trên sân để xếp đội hình: ai đứng đâu ở thế chờ, "
+                            + "ai xông lên đâu khi giáp lá cà. Ghi vào formations.json.";
 
         /// <summary>Có gì chưa ghi ra đĩa không — CẢ ô quân của đội hình đang mở LẪN cấu trúc thư
         /// viện (vừa thêm / xoá / đổi Id một đội hình).</summary>
@@ -156,20 +165,43 @@ namespace Ctxd.EditorTools
         /// <summary>Khay soát lỗi trỏ tới một chỗ trong formations.json: mở đúng đội hình và chọn
         /// đúng ô. Đường dẫn có dạng <c>Formations[2](muiten).Cells[3].Troop</c>.
         /// <para>Đang có thay đổi chưa lưu thì KHÔNG tự nhảy sang đội hình khác — nhảy là mất sạch
-        /// công người ta vừa xếp. Chỉ ghi lại lời nhắn, người dùng tự bấm sang.</para></summary>
+        /// công người ta vừa xếp. Chỉ ghi lại lời nhắn, người dùng tự bấm sang.</para>
+        /// <para>Việc nhảy để dành tới lần VẼ kế tiếp: người dùng bấm dòng lỗi lúc đang đứng ở tab
+        /// khác, mà tab này chỉ đọc thư viện ở lần vẽ đầu tiên của nó — làm ngay tại đây thì
+        /// <c>_lib</c> còn null và không nhảy được đi đâu.</para></summary>
         public void Reveal(ConfigIssue issue)
         {
             _choXem = issue;
-            if (issue == null || _lib == null) return;
+            _choXemChuaXu = issue != null;
+        }
 
-            int f = ChiSoTrong(issue.Path, "Formations[");
+        /// <summary>Còn một lời nhắn của khay soát lỗi chưa kịp đem ra mở đội hình.</summary>
+        bool _choXemChuaXu;
+
+        void ThuChiChoXem()
+        {
+            if (!_choXemChuaXu) return;
+            _choXemChuaXu = false;
+            if (_choXem == null || _lib == null) return;
+
+            int f = ChiSoTrong(_choXem.Path, "Formations[");
             if (f >= 0 && f < _lib.Formations.Count && f != _iDoiHinh)
             {
                 if (DoiHinhBan) return;            // giữ nguyên, lời nhắn đã hiện ở cột trái
                 MoDoiHinh(f);
             }
-            int o = ChiSoTrong(issue.Path, "Cells[");
+            int o = ChiSoTrong(_choXem.Path, "Cells[");
             if (o >= 0 && _mh != null && o < _mh.Cells.Count) _mh.Selected = o;
+        }
+
+        /// <summary>Ctrl+Z của cửa sổ. Ngăn xếp nằm trong <see cref="FormationEditModel"/> (có test),
+        /// tab chỉ bấm nút.</summary>
+        public string HoanTac()
+        {
+            if (_mh == null) return "Chưa mở đội hình nào";
+            if (!_mh.CanUndo) return "Hết bước để hoàn tác";
+            _mh.Undo();
+            return "";
         }
 
         // ── Sống qua lần Unity nạp lại miền ứng dụng ─────────────────────────────
@@ -292,6 +324,7 @@ namespace Ctxd.EditorTools
         public void Draw(CtxdWorkbench w)
         {
             NapNeuCan(w.DataDir);
+            ThuChiChoXem();
 
             // Vẽ TRƯỚC MỌI THỨ, kể cả trước lời báo lỗi nạp: đây là câu duy nhất cho người dùng biết
             // họ vừa đi qua một lần biên dịch lại và đang cầm cái gì trong tay.
@@ -300,6 +333,13 @@ namespace Ctxd.EditorTools
                 EditorGUILayout.Space(4f);
                 EditorGUILayout.HelpBox(_canhBaoPhien, MessageType.Warning);
                 if (GUILayout.Button("Đã hiểu", GUILayout.Width(90f))) _canhBaoPhien = null;
+            }
+
+            if (!string.IsNullOrEmpty(_canhBaoNgoai))
+            {
+                EditorGUILayout.Space(4f);
+                EditorGUILayout.HelpBox(_canhBaoNgoai, MessageType.Warning);
+                if (GUILayout.Button("Đã hiểu", GUILayout.Width(90f))) _canhBaoNgoai = null;
             }
 
             VeKhungXungDot();
@@ -357,6 +397,8 @@ namespace Ctxd.EditorTools
                 case Lenh.NhanBan: NhanBanDoiHinh(); return;
                 case Lenh.Xoa:     XoaDoiHinh();     return;
                 case Lenh.DoiId:   ApDoiId();        return;
+
+                case Lenh.NapLai:  NapLaiTuDia();    return;
 
                 case Lenh.GiuBanDia:
                     // Bỏ bản sửa dở: đúng thứ người dùng vừa CHỌN, nên không hỏi lại lần nữa.
@@ -925,6 +967,11 @@ namespace Ctxd.EditorTools
                     }
             }
 
+            if (GUILayout.Button(new GUIContent("Nạp lại từ đĩa",
+                    "Vứt bản đang xếp và đọc lại formations.json. Sẽ hỏi nếu còn thay đổi chưa lưu."),
+                    GUILayout.Width(110f)))
+                _xinLenh = Lenh.NapLai;
+
             GUILayout.FlexibleSpace();
             GUILayout.Label("thu phóng", GUILayout.Width(60f));
             _pxDonVi = GUILayout.HorizontalSlider(_pxDonVi, PxMin, PxMax, GUILayout.Width(110f));
@@ -985,6 +1032,9 @@ namespace Ctxd.EditorTools
             }
         }
 
+        /// <summary>Phím riêng của SÂN. Ctrl+Z không nằm ở đây mà ở cửa sổ (<see cref="HoanTac"/>) —
+        /// một phím tắt phải làm cùng một việc ở mọi tab, không thì người dùng phải nhớ tab nào có
+        /// và tab nào không.</summary>
         void XuLyPhim()
         {
             if (_mh == null) return;
@@ -996,11 +1046,6 @@ namespace Ctxd.EditorTools
             if (e.keyCode == KeyCode.Delete || e.keyCode == KeyCode.Backspace)
             {
                 _mh.RemoveSelected();
-                e.Use();
-            }
-            else if (e.keyCode == KeyCode.Z && (e.control || e.command))
-            {
-                _mh.Undo();
                 e.Use();
             }
         }
@@ -1043,20 +1088,35 @@ namespace Ctxd.EditorTools
 
         // ── Nạp / mở ─────────────────────────────────────────────────────────────
 
+        /// <summary>Đọc thư viện nếu chưa đọc, hoặc nếu file trên đĩa vừa bị người khác sửa.
+        /// <para>Đọc MỘT LẦN rồi thôi là chưa đủ: chạy <c>genformations</c> hay <c>git checkout</c>
+        /// ở cửa sổ bên cạnh xong quay lại đây, tab vẫn bày ra bản cũ như không có gì xảy ra. Đang
+        /// có sửa đổi chưa lưu thì KHÔNG tự nạp lại — chỉ kêu lên, vì nạp lại là xoá việc của người
+        /// dùng để đổi lấy việc của người khác.</para></summary>
         void NapNeuCan(string dir)
         {
-            if (_daThuNap && string.Equals(_dir, dir, StringComparison.Ordinal)) return;
+            if (_daThuNap && string.Equals(_dir, dir, StringComparison.Ordinal))
+            {
+                if (_theoDoi.DaDoi(_dir, FormationLoader.FileName, _dauFileLucNap) == null) return;
+                if (Dirty)
+                {
+                    _canhBaoNgoai = TheoDoiFile.CauCanhBao(FormationLoader.FileName);
+                    return;
+                }
+            }
             _dir = dir;
             _daThuNap = true;                    // nạp hỏng thì ĐỪNG thử lại mỗi frame — đó là đọc đĩa 60 lần/giây
             _iDoiHinh = -1;
             _mh = null;
             _loiLuu = "";
+            _canhBaoNgoai = null;
             _thuVienBan = false;                 // vừa đọc từ đĩa: RAM và đĩa đang bằng nhau
             _chuaRaDia.Clear();
             _phienXungDot = null;
             _lib = ConfigDocStore.ReadFormations(dir, out _loiNap);
             // Chụp dấu NGAY SAU khi đọc, để lần khôi phục sau còn biết file có bị ai đụng vào không.
             _dauFileLucNap = ConfigDocStore.DauFile(dir, FormationLoader.FileName);
+            _theoDoi.DatLai();
             if (_lib != null && _lib.Formations.Count > 0) MoDoiHinh(0);
             ApPhienDaCat();          // đè lên đội hình mặc định ở trên nếu có việc đang làm dở
         }
@@ -1076,6 +1136,22 @@ namespace Ctxd.EditorTools
         {
             _idNhap = _mh == null ? "" : (_mh.Id ?? "");
             _loiSuaId = "";
+        }
+
+        /// <summary>Vứt tất cả và đọc lại file. Đường thoát khi ai đó vừa sửa formations.json từ bên
+        /// ngoài — và cũng là cách bỏ hết thay đổi chưa lưu mà không phải đóng cửa sổ.
+        /// <para>Hỏi về CẢ THƯ VIỆN chứ không riêng đội hình đang mở: nạp lại xoá sạch cả hai, khác
+        /// hẳn việc chỉ chuyển sang đội hình khác.</para></summary>
+        void NapLaiTuDia()
+        {
+            if (Dirty && !EditorUtility.DisplayDialog("Nạp lại từ đĩa",
+                    "Còn thay đổi chưa ghi ra đĩa. Nạp lại là BỎ HẲN chúng và lấy bản đang nằm trong "
+                    + "formations.json.", "Bỏ và nạp lại", "Thôi"))
+                return;
+
+            _daThuNap = false;          // đọc lại ở đầu lần vẽ sau
+            _canhBaoNgoai = null;
+            _canhBaoPhien = null;
         }
 
         /// <summary>Hỏi trước khi bỏ đội hình đang sửa dở. Chuyển tab mà mất im lặng công vừa xếp là

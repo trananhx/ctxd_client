@@ -93,6 +93,37 @@ namespace Ctxd.EditorTools
             _viecChoLam.Add(() => { viec(); return true; });
         }
 
+        // ── Tô sáng ô nhập mà khay soát lỗi trỏ tới ──────────────────────────────
+
+        /// <summary><see cref="ConfigIssue.Path"/> của chỗ sai đang được trỏ tới, hoặc "" khi không
+        /// có. Tab đặt lại mỗi lần vẽ.</summary>
+        static string _duongToSang = "";
+
+        /// <summary>Ô nhập nào đang là chỗ sai mà khay soát lỗi trỏ tới. Gọi ở ĐẦU mỗi lần tab vẽ.
+        /// <para>Nhảy tới đúng bản ghi vẫn chưa đủ: một tướng có hơn ba chục ô nhập, và cái sai
+        /// thường là ô nằm khuất trong một khối gập. Không tô ra thì người dùng vẫn phải tự dò —
+        /// tức là khay soát lỗi mới làm xong một nửa việc.</para></summary>
+        public static void DatToSang(string duongLoi) => _duongToSang = duongLoi ?? "";
+
+        /// <summary>Khung vàng quanh ô nhập vừa vẽ. Chỉ vẽ ở sự kiện Repaint và KHÔNG sinh thêm một
+        /// control nào (<see cref="EditorGUI.DrawRect"/> chỉ tô màu), nên nó không thể làm lệch bố
+        /// cục giữa Layout và Repaint — thứ bẫy đã cắn file này nhiều lần.</summary>
+        static void VeVienToSang(string duong)
+        {
+            if (Event.current == null || Event.current.type != EventType.Repaint) return;
+            if (!KhayLoiDinhTuyen.TruongToSang(duong, _duongToSang)) return;
+
+            var r = GUILayoutUtility.GetLastRect();
+            if (r.width <= 1f || r.height <= 1f) return;
+            r = new Rect(r.x - 2f, r.y - 1f, r.width + 4f, r.height + 2f);
+
+            var mau = new Color(1f, 0.78f, 0.25f);
+            EditorGUI.DrawRect(new Rect(r.x, r.y, r.width, 2f), mau);                 // trên
+            EditorGUI.DrawRect(new Rect(r.x, r.yMax - 2f, r.width, 2f), mau);         // dưới
+            EditorGUI.DrawRect(new Rect(r.x, r.y, 2f, r.height), mau);                // trái
+            EditorGUI.DrawRect(new Rect(r.xMax - 2f, r.y, 2f, r.height), mau);        // phải
+        }
+
         static bool DangMo(string duong) => _moKhiVe.Contains(duong);
 
         static void DatMo(string duong, bool mo)
@@ -120,19 +151,22 @@ namespace Ctxd.EditorTools
                 return false;
             }
 
+            bool doi;
             switch (f.Kind)
             {
-                case FieldKind.Bool:   return VeDungSai(f, obj);
-                case FieldKind.Int:    return VeNguyen(f, obj);
-                case FieldKind.Number: return VeSo(f, obj);
+                case FieldKind.Bool:   doi = VeDungSai(f, obj); break;
+                case FieldKind.Int:    doi = VeNguyen(f, obj); break;
+                case FieldKind.Number: doi = VeSo(f, obj); break;
                 case FieldKind.Enum:
                 case FieldKind.Ref:
-                case FieldKind.ArtId:  return VeChon(f, obj, art);
-                case FieldKind.List:   return VeDanhSach(f, obj, art, duong);
-                case FieldKind.Map:    return VeBangCap(f, obj, art, duong);
-                case FieldKind.Nested: return VeLong(f, obj, art, duong, sau);
-                default:               return VeChu(f, obj);
+                case FieldKind.ArtId:  doi = VeChon(f, obj, art); break;
+                case FieldKind.List:   doi = VeDanhSach(f, obj, art, duong); break;
+                case FieldKind.Map:    doi = VeBangCap(f, obj, art, duong); break;
+                case FieldKind.Nested: doi = VeLong(f, obj, art, duong, sau); break;
+                default:               doi = VeChu(f, obj); break;
             }
+            VeVienToSang(duong);
+            return doi;
         }
 
         /// <summary>Vẽ CẢ MỘT đối tượng theo bảng mô tả của nó, theo đúng thứ tự trường đã khai —

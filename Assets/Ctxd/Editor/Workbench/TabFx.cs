@@ -71,6 +71,12 @@ namespace Ctxd.EditorTools
         RosterEditSession _phienXungDot;
         string _phienCho, _canhBaoPhien;
 
+        /// <summary>Canh chừng file đang mở bị sửa từ bên ngoài cửa sổ.</summary>
+        readonly TheoDoiFile _theoDoi = new TheoDoiFile();
+
+        /// <summary>Lời báo "file vừa bị sửa từ bên ngoài mà bạn đang có việc dở" — hiện tới khi tự tắt.</summary>
+        string _canhBaoNgoai;
+
         Vector2 _cuonMa, _cuonFx, _cuonNoiDung, _cuonTuong;
 
         ConfigIssue _choXem;
@@ -94,7 +100,14 @@ namespace Ctxd.EditorTools
 
         public string Title => "FX & Ngoại hình";
 
+        public string MoTa => "Tra kho hình lính và kho hiệu ứng: mã nào có thật, mã nào đang được "
+                            + "dùng ở đâu, và gán nhanh mã hình cho một tướng.";
+
         public bool Dirty => _mh != null && _mh.Dirty;
+
+        /// <summary>Chưa có ngăn xếp hoàn tác — cùng lý do với tab Tướng, xem ghi chú ở đó.</summary>
+        public string HoanTac()
+            => "Tab này chưa có hoàn tác. Muốn bỏ hết thay đổi chưa lưu thì bấm \"Nạp lại từ đĩa\".";
 
         public bool Save(out string error)
         {
@@ -125,17 +138,32 @@ namespace Ctxd.EditorTools
         }
 
         /// <summary>Khay soát lỗi trỏ tới đây (mã hình không có trong kho): mở đúng mã ấy nếu đoán ra
-        /// được từ câu lỗi, và luôn ghi lại lời nhắn.</summary>
+        /// được từ câu lỗi, và luôn ghi lại lời nhắn.
+        /// <para>Việc chọn mã phải ĐỂ DÀNH tới lần vẽ kế tiếp: người dùng bấm dòng lỗi lúc đang đứng
+        /// ở tab khác, mà tab này chỉ gom kho mã ở lần vẽ đầu tiên của nó — làm ngay tại đây thì
+        /// <see cref="_maLa"/> còn rỗng và không mã nào khớp cả.</para></summary>
         public void Reveal(ConfigIssue issue)
         {
             _choXem = issue;
-            if (issue == null) return;
+            _choXemChuaXu = issue != null;
+        }
+
+        /// <summary>Còn một lời nhắn của khay soát lỗi chưa kịp đem ra chọn mã.</summary>
+        bool _choXemChuaXu;
+
+        /// <summary>Thử chọn đúng mã mà câu lỗi đang nói tới. Gọi ở đầu mỗi lần vẽ, SAU khi đã gom kho.
+        /// <para>Đối chiếu với kho thật chứ không moi chuỗi trong ngoặc ra dùng thẳng: câu lỗi là chữ
+        /// cho người đọc, không phải một định dạng để máy bóc.</para></summary>
+        void ThuChonTheoLoi()
+        {
+            if (!_choXemChuaXu) return;
+            _choXemChuaXu = false;
+            if (_choXem == null || string.IsNullOrEmpty(_choXem.Message)) return;
+
             foreach (var ma in _maLa)
-                if (!string.IsNullOrEmpty(issue.Message) && issue.Message.Contains("'" + ma + "'"))
-                {
-                    ChonMa(ma);
-                    return;
-                }
+                if (_choXem.Message.Contains("'" + ma + "'")) { ChonMa(ma); return; }
+            foreach (var ma in _kho)
+                if (_choXem.Message.Contains("'" + ma + "'")) { ChonMa(ma); return; }
         }
 
         // ── (a) Sống qua lần Unity nạp lại miền ứng dụng ─────────────────────────
@@ -187,12 +215,20 @@ namespace Ctxd.EditorTools
         public void Draw(CtxdWorkbench w)
         {
             NapNeuCan(w.DataDir);
+            ThuChonTheoLoi();
 
             if (!string.IsNullOrEmpty(_canhBaoPhien))
             {
                 EditorGUILayout.Space(4f);
                 EditorGUILayout.HelpBox(_canhBaoPhien, MessageType.Warning);
                 if (GUILayout.Button("Đã hiểu", GUILayout.Width(90f))) _canhBaoPhien = null;
+            }
+
+            if (!string.IsNullOrEmpty(_canhBaoNgoai))
+            {
+                EditorGUILayout.Space(4f);
+                EditorGUILayout.HelpBox(_canhBaoNgoai, MessageType.Warning);
+                if (GUILayout.Button("Đã hiểu", GUILayout.Width(90f))) _canhBaoNgoai = null;
             }
 
             VeKhungXungDot();
@@ -585,11 +621,23 @@ namespace Ctxd.EditorTools
 
         // ── Nạp ──────────────────────────────────────────────────────────────────
 
+        /// <summary>Gom kho và đọc file nếu chưa làm, hoặc nếu file trên đĩa vừa bị người khác sửa.
+        /// <para>Tab Tướng sửa ĐÚNG những file này, nên "ai đó vừa sửa file" rất có thể là chính
+        /// người dùng ở tab bên cạnh. Đang có gán dở chưa lưu thì KHÔNG tự nạp lại — chỉ kêu lên.</para></summary>
         void NapNeuCan(string dir)
         {
-            if (_daThuNap && string.Equals(_dir, dir, StringComparison.Ordinal)) return;
+            if (_daThuNap && string.Equals(_dir, dir, StringComparison.Ordinal))
+            {
+                if (_theoDoi.DaDoi(_dir, _file, _dauFileLucNap) == null) return;
+                if (Dirty)
+                {
+                    _canhBaoNgoai = TheoDoiFile.CauCanhBao(_file);
+                    return;
+                }
+            }
             _dir = dir;
             _daThuNap = true;
+            _canhBaoNgoai = null;
             _phienXungDot = null;
             _loiLuu = _tinNhan = "";
 
@@ -616,6 +664,7 @@ namespace Ctxd.EditorTools
             _mh = json == null ? null : RosterEditModel.Open(file, json, out _loiNap);
             if (json == null) _loiNap = $"không đọc được '{file}' trong '{_dir}'.";
             _dauFileLucNap = ConfigDocStore.DauFile(_dir, file);
+            _theoDoi.DatLai();
         }
 
         void DoKho()

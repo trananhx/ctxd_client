@@ -627,8 +627,8 @@ namespace Ctxd.Tests
         [Fact]
         public void Lich_Su_Tran_Roi_Hoan_Tac_Het_Van_Phai_Bao_Ban()
         {
-            // Ngăn xếp chỉ giữ 64 bước. Đẩy 200 bước rồi lùi hết sạch thì KHÔNG thể về bản gốc —
-            // báo "sạch" ở đây là mất dữ liệu trong im lặng.
+            // Ngăn xếp chỉ giữ UndoDepth (64) bước. Đẩy 84 bước — quá 20 bước — rồi lùi hết sạch thì
+            // KHÔNG thể về bản gốc, và báo "sạch" ở đây là mất dữ liệu trong im lặng.
             var m = FormationEditModel.Open(null);
             for (int i = 0; i < FormationEditModel.UndoDepth + 20; i++) m.AddCell(i, 0f, 0);
             while (m.CanUndo) m.Undo();

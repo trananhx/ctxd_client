@@ -58,6 +58,14 @@ namespace Ctxd.EditorTools
         Vector2 _cuonDS, _cuonForm;
         ConfigIssue _choXem;
 
+        /// <summary>Canh chừng CẢ HAI file bị sửa từ bên ngoài cửa sổ — mỗi file một cái đồng hồ
+        /// riêng, không thì lần hỏi của file này ăn mất nhịp hỏi của file kia.</summary>
+        readonly TheoDoiFile _theoDoiStages = new TheoDoiFile();
+        readonly TheoDoiFile _theoDoiKichBan = new TheoDoiFile();
+
+        /// <summary>Lời báo "file vừa bị sửa từ bên ngoài mà bạn đang có việc dở" — hiện tới khi tự tắt.</summary>
+        string _canhBaoNgoai;
+
         int _pheThem;                      // phe nào khi chép tướng từ sổ
         int _tuongThem;                    // tướng nào trong sổ
 
@@ -87,7 +95,14 @@ namespace Ctxd.EditorTools
 
         public string Title => "Màn chơi & Địa hình";
 
+        public string MoTa => "Thêm/sửa màn chơi và xếp quân hai phe cho từng trận. Tạo màn mới sinh "
+                            + "ĐỦ CẢ HAI CHỖ: thẻ màn trong stages.json và file kịch bản <Id>.json.";
+
         public bool Dirty => _mh != null && _mh.Dirty;
+
+        /// <summary>Chưa có ngăn xếp hoàn tác — cùng lý do với tab Tướng, xem ghi chú ở đó.</summary>
+        public string HoanTac()
+            => "Tab này chưa có hoàn tác. Muốn bỏ hết thay đổi chưa lưu thì bấm \"Nạp lại từ đĩa\".";
 
         /// <summary>
         /// Ghi CẢ HAI file, mỗi file chỉ khi nó thật sự bẩn.
@@ -153,17 +168,30 @@ namespace Ctxd.EditorTools
 
         /// <summary>Khay soát lỗi trỏ tới một chỗ trong stages.json hoặc trong một file kịch bản.
         /// <para>Chỉ GHI LẠI ý định chứ không nhảy ngay: chuyển màn là VỨT kịch bản đang mở, và ở đây
-        /// đang giữa lúc cửa sổ vẽ — hộp thoại hỏi lại phải đợi tới cuối frame.</para></summary>
+        /// đang giữa lúc cửa sổ vẽ — hộp thoại hỏi lại phải đợi tới cuối frame.</para>
+        /// <para>Cũng để dành tới lần VẼ kế tiếp: người dùng bấm dòng lỗi lúc đang đứng ở tab khác,
+        /// mà tab này chỉ đọc stages.json ở lần vẽ đầu tiên của nó — làm ngay tại đây thì chưa có
+        /// màn nào để mà chọn.</para></summary>
         public void Reveal(ConfigIssue issue)
         {
             _choXem = issue;
-            if (issue == null || _mh == null) return;
+            _choXemChuaXu = issue != null;
+        }
+
+        /// <summary>Còn một lời nhắn của khay soát lỗi chưa kịp đem ra chọn màn.</summary>
+        bool _choXemChuaXu;
+
+        void ThuChiChoXem()
+        {
+            if (!_choXemChuaXu) return;
+            _choXemChuaXu = false;
+            if (_choXem == null || _mh == null) return;
 
             int i = -1;
-            if (string.Equals(issue.File, StageEditModel.FileStages, StringComparison.OrdinalIgnoreCase))
-                i = _mh.ChiSoTheoDuong(issue.Path);
-            else if (!string.IsNullOrEmpty(issue.File))
-                i = _mh.ChiSoTheoId(StageEditModel.IdCuaFile(issue.File));
+            if (string.Equals(_choXem.File, StageEditModel.FileStages, StringComparison.OrdinalIgnoreCase))
+                i = _mh.ChiSoTheoDuong(_choXem.Path);
+            else if (!string.IsNullOrEmpty(_choXem.File))
+                i = _mh.ChiSoTheoId(StageEditModel.IdCuaFile(_choXem.File));
 
             if (i >= 0 && i != _mh.Selected) { _xinChon = i; _xinLenh = Lenh.ChonMan; }
         }
@@ -238,12 +266,20 @@ namespace Ctxd.EditorTools
             if (FieldDrawer.BatDauFrame() && _mh != null) DanhDauSuaSauViecChoLam();
 
             NapNeuCan(w.DataDir);
+            ThuChiChoXem();
 
             if (!string.IsNullOrEmpty(_canhBaoPhien))
             {
                 EditorGUILayout.Space(4f);
                 EditorGUILayout.HelpBox(_canhBaoPhien, MessageType.Warning);
                 if (GUILayout.Button("Đã hiểu", GUILayout.Width(90f))) _canhBaoPhien = null;
+            }
+
+            if (!string.IsNullOrEmpty(_canhBaoNgoai))
+            {
+                EditorGUILayout.Space(4f);
+                EditorGUILayout.HelpBox(_canhBaoNgoai, MessageType.Warning);
+                if (GUILayout.Button("Đã hiểu", GUILayout.Width(90f))) _canhBaoNgoai = null;
             }
 
             VeKhungXungDot();
@@ -451,6 +487,7 @@ namespace Ctxd.EditorTools
             EditorGUILayout.LabelField(new GUIContent("THẺ MÀN — " + StageEditModel.FileStages,
                 "Lời quảng cáo hiện ở màn \"Chọn màn\". Mấy trường ở đây KHÔNG đổi một con số nào của "
                 + "trận đánh."), EditorStyles.boldLabel);
+            FieldDrawer.DatToSang(DuongToSang(StageEditModel.FileStages, muc));
             // Khoá gập/mở dùng chung cho MỌI màn ("the.X" chứ không "stage_quando.X"): mở một khối ra
             // rồi lướt qua từng màn thì nó phải ở nguyên đó, không đóng sập mỗi lần bấm.
             if (FieldDrawer.VeCaBang(ConfigSchema.Get("stage"), muc.Obj, _kho, "the", 0))
@@ -537,11 +574,25 @@ namespace Ctxd.EditorTools
 
             VeChepTuong();
 
+            FieldDrawer.DatToSang(DuongToSang(_mh.FileKichBan, null));
             if (FieldDrawer.VeCaBang(ConfigSchema.Get("scenario"), _mh.KichBan, _kho, "kichban", 0))
             {
                 _mh.DanhDauSuaKichBan();
                 _canSoatLai = true;
             }
+        }
+
+        /// <summary>Đường dẫn của chỗ sai để bộ vẽ ô nhập tô khung vàng đúng một ô — "" = không tô.
+        /// <para>Tab này bày RA HAI form cùng lúc (thẻ màn và kịch bản), mà mỗi form là một file
+        /// khác nhau — nên phải hỏi cả tên file, không thì lỗi của thẻ màn đi tô vào ô của kịch bản.
+        /// <paramref name="muc"/> khác null nghĩa là còn phải khớp đúng MÀN đang mở.</para></summary>
+        string DuongToSang(string file, MucMan muc)
+        {
+            if (_choXem == null || _mh == null) return "";
+            if (!string.Equals(_choXem.File, file, StringComparison.OrdinalIgnoreCase)) return "";
+            if (muc == null) return _choXem.Path;
+            int i = _mh.ChiSoTheoDuong(_choXem.Path);
+            return i >= 0 && i == _mh.Selected ? _choXem.Path : "";
         }
 
         /// <summary>Chép một tướng từ sổ tướng sang một phe. Cần thiết vì tướng trong kịch bản là bản
@@ -780,11 +831,28 @@ namespace Ctxd.EditorTools
 
         // ── Nạp ──────────────────────────────────────────────────────────────────
 
+        /// <summary>Đọc CẶP FILE nếu chưa đọc, hoặc nếu một trong hai vừa bị người khác sửa.
+        /// <para>Phải canh CẢ HAI: tab Tướng sửa được file kịch bản, còn <c>stages.json</c> thì lệnh
+        /// dòng lệnh và <c>git checkout</c> đụng tới. Đang có sửa đổi chưa lưu thì KHÔNG tự nạp lại
+        /// — chỉ kêu lên.</para></summary>
         void NapNeuCan(string dir)
         {
-            if (_daThuNap && string.Equals(_dir, dir, StringComparison.Ordinal)) return;
+            if (_daThuNap && string.Equals(_dir, dir, StringComparison.Ordinal))
+            {
+                string fileKb = _mh == null ? "" : (_mh.FileKichBan ?? "");
+                bool doiStages = _theoDoiStages.DaDoi(_dir, StageEditModel.FileStages, _dauStages) != null;
+                bool doiKichBan = !string.IsNullOrEmpty(fileKb)
+                               && _theoDoiKichBan.DaDoi(_dir, fileKb, _dauKichBan) != null;
+                if (!doiStages && !doiKichBan) return;
+                if (Dirty)
+                {
+                    _canhBaoNgoai = TheoDoiFile.CauCanhBao(doiStages ? StageEditModel.FileStages : fileKb);
+                    return;
+                }
+            }
             _dir = dir;
             _daThuNap = true;                    // nạp hỏng thì ĐỪNG thử lại mỗi frame
+            _canhBaoNgoai = null;
             _phienXungDot = null;
             _loiLuu = _tinNhan = "";
             FieldDrawer.QuenViecChoLam();        // vứt tài liệu cũ thì vứt luôn việc còn treo trên nó
@@ -801,6 +869,8 @@ namespace Ctxd.EditorTools
             // vào không.
             _dauStages = ConfigDocStore.DauFile(dir, StageEditModel.FileStages);
             _dauKichBan = "";
+            _theoDoiStages.DatLai();
+            _theoDoiKichBan.DatLai();
 
             if (_mh != null)
             {
@@ -825,6 +895,7 @@ namespace Ctxd.EditorTools
             var doc = ConfigDocStore.ReadJObject(_dir, file, out loi);
             _mh.MoKichBan(file, doc, loi);
             _dauKichBan = ConfigDocStore.DauFile(_dir, file);
+            _theoDoiKichBan.DatLai();
             DoFileKichBanCoThat();
             _canSoatLai = true;
         }
