@@ -45,6 +45,11 @@ thành một file `.bak` nằm cạnh nó.
   gợi ý sửa, ở khay dưới đáy cửa sổ. **Bấm một dòng trong khay là nhảy thẳng tới chỗ sai:**
   đúng tab, đúng bản ghi, và ô nhập sai được **tô khung vàng**.
 - **`Lưu`** — ghi ra đĩa phần chưa lưu của tab đang mở (ở trang chào thì ghi mọi tab còn dở).
+  Nếu có **hai tab đang sửa dở cùng một file** — hay gặp nhất là tab **Tướng** và tab **FX** cùng
+  mở `roster.json` — thì nó **không ghi gì cả** và nói rõ hai tab nào. Đó không phải lỗi vặt: mỗi
+  tab đang giữ một bản riêng của file ấy, bản này không có sửa đổi của bản kia, nên ghi cả hai là
+  bản sau xoá sạch bản trước. Cách làm: lưu một bên trước, sang bên kia bấm **`Nạp lại từ đĩa`**
+  rồi làm lại phần của nó.
 - **`● chưa lưu`** — chấm cam trên thanh trên cùng, sáng khi **bất kỳ** tab nào còn việc chưa
   ghi ra đĩa. Trang chào chỉ rõ **tab nào** đang dở.
 
@@ -292,6 +297,49 @@ server sẽ in `[server] nạp N đội hình từ '...formations.json'.` — n�
 Cách xem cảnh báo: chúng in ra **cửa sổ console của server**, ngay lúc vào trận. Mọi dòng
 đều bắt đầu bằng `[server] cảnh báo:`. Vào trận xong mà thấy đội hình lạ thì việc đầu tiên
 là cuộn console lên đọc.
+
+### 4.0 Hai điều làm mất nhiều thời gian nhất — không phải lỗi, mà là hiểu nhầm
+
+Hai chuyện dưới đây **không sai ở đâu cả**: file đúng, lưu được, soát lỗi im re, trận vẫn
+chạy. Chỉ là kết quả không giống điều bạn đinh ninh. Đó chính là lý do chúng tốn thời gian
+hơn mọi lỗi thật.
+
+#### Địa hình là cái CÔNG TẮC, không phải hiệu ứng
+
+Đổi `Terrain` từ `"Plain"` sang `"Mountain"` rồi chờ trận đánh khác đi — **sẽ không có gì
+khác đi**. Cùng hạt ngẫu nhiên, cùng đội hình, hai địa hình cho ra kết quả giống hệt **tới
+từng con số**. Đổi địa hình chỉ đổi mỗi chữ hiện trên màn hình.
+
+Địa hình chỉ có sức nặng khi có một trong ba thứ sau:
+
+| Khai ở đâu | Trường | Làm gì |
+|---|---|---|
+| Trên **tướng** | `TerrainBonus` | `{"Mountain": 0.5}` = tướng ấy đánh mạnh thêm 50% ở vùng núi |
+| Trên **chiến pháp** | `TerrainTag` (trong `Skill2Variants`) | Đổi hẳn sang một biến thể chiêu khác khi ở địa hình đó |
+| Trên **kịch bản** | `EnableCityTower` | Trụ tên công thành — và **chỉ chạy khi** `Terrain` = `"City"` |
+
+*(Có bài test ghim lại: đo bằng trận thật, không khai thiên phú thì đồng bằng và vùng núi
+đều còn 10527 quân; khai `{"Mountain": 0.5}` vào thì vùng núi tụt còn 9788.)*
+
+#### Ô THẮNG tướng — nhưng xét theo từng trường một
+
+Xếp một đội hình ở tab 1 rồi sang tab 4 gán mã hình cho tướng. Cái nào thắng? **Tuỳ từng
+trường**, và đây là bảng đầy đủ:
+
+| Bạn khai trên tướng | Ô có khai trường tương ứng | Ô để trống trường ấy |
+|---|---|---|
+| `VisualId` | ❌ mã của tướng bị bỏ | ✅ mã của tướng được dùng |
+| `UnitScale` (↔ `Scale` trên ô) | ❌ bị bỏ | ✅ được dùng |
+| `SpriteCols` / `SpriteRows` | ❌ bị bỏ | ✅ được dùng |
+| `LastRowMiddleSingle` · `LastRowMiddleVisualId` · `LastRowMiddleScale` | ❌ **LUÔN** bị bỏ | ❌ **LUÔN** bị bỏ |
+
+Bộ ba `LastRowMiddle*` mất **vô điều kiện** vì đội hình thư viện không có khái niệm "nhóm
+giữa hàng cuối" — quân đứng theo toạ độ bạn xếp, chứ không theo hàng-và-nhóm nữa. Muốn một
+ô to hơn hẳn thì mở tab **Xếp Đội Hình**, chọn đúng ô ấy, rồi khai `Scale` / `SpriteCols` /
+`SpriteRows` **ngay trên nó**.
+
+Bấm `Soát lỗi` sẽ kêu đúng những trường thật sự bị mất, và **im lặng** với những trường vẫn
+còn tác dụng.
 
 ### 4.1 Lệnh `validate` — bắt máy dò hộ, không cần vào trận
 
