@@ -229,6 +229,46 @@ namespace Ctxd.Tests
             Assert.False(m.Dirty);
         }
 
+        [Fact]
+        public void Tha_Ve_Dung_Cho_Cu_O_The_Chien_KHONG_Sinh_Ra_EX_EY()
+        {
+            // Nhích chuột một pixel rồi thả về chỗ cũ: bám lưới kéo nó về đúng điểm xuất phát. Nếu
+            // guard chỉ hỏi `EX.HasValue` thì ô CHƯA khai EX luôn bị ghi — file mọc thêm hai khoá
+            // bằng ĐÚNG X/Y, và cờ bẩn bật lên cho một thao tác người dùng coi là "chưa làm gì".
+            var m = FormationEditModel.Open(Dto(Cell(1.5f, -0.5f, 0)));
+            m.Selected = 0;
+            m.TheChien = true;
+
+            m.MoveSelected(1.5f, -0.5f, false);          // đúng chỗ HIỆU LỰC (EX chưa khai → rơi về X/Y)
+            Assert.Null(m.Cells[0].EX);
+            Assert.Null(m.Cells[0].EY);
+            Assert.False(m.Dirty);
+
+            m.MoveSelected(1.51f, -0.5f, true);          // bám lưới → 1.5, vẫn là chỗ cũ
+            Assert.Null(m.Cells[0].EX);
+            Assert.False(m.Dirty);
+
+            m.MoveSelected(2f, -0.5f, true);             // dời THẬT thì mới sinh EX/EY
+            Assert.Equal(2f, m.Cells[0].EX);
+            Assert.Equal(-0.5f, m.Cells[0].EY);
+            Assert.True(m.Dirty);
+        }
+
+        [Fact]
+        public void Van_Ghim_Duoc_EX_EY_Bang_Dung_X_Y_Nhung_Phai_Khai_TUONG_MINH()
+        {
+            // Kéo về chỗ cũ không còn sinh EX/EY (test trên), nên lối khai "khi giao tranh thì đứng
+            // yên" là hàm đặt tường minh — đúng cái công tắc "khai riêng" của tab.
+            var m = FormationEditModel.Open(Dto(Cell(1.5f, -0.5f, 0)));
+            m.Selected = 0;
+
+            Assert.True(m.SetCellNumber("EX", 1.5f));
+            Assert.True(m.SetCellNumber("EY", -0.5f));
+            Assert.Equal(1.5f, m.Cells[0].EX);
+            Assert.Equal(-0.5f, m.Cells[0].EY);
+            Assert.True(m.Dirty);
+        }
+
         // ---------- 5. soi gương ----------
 
         [Fact]

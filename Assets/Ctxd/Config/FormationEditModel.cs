@@ -62,10 +62,17 @@ namespace Ctxd.Config
             public int Rev;
         }
 
-        /// <summary>Danh sách ô ĐANG sửa. Trả thẳng danh sách sống để tab vẽ khỏi phải chép mỗi frame.
-        /// <para>CẢNH BÁO: sửa thẳng vào đây là qua mặt hệ hoàn tác. Mọi thay đổi phải đi qua các hàm
-        /// <c>AddCell</c>/<c>RemoveSelected</c>/<c>MoveSelected</c>/<c>MirrorHorizontal</c>/<c>SpreadEvenly</c>.</para></summary>
-        public List<FormationCellDto> Cells => _cells;
+        /// <summary>Danh sách ô ĐANG sửa, CHỈ ĐỌC. Vẫn là danh sách sống (tab khỏi phải chép mỗi frame)
+        /// nhưng đội lốt <see cref="IReadOnlyList{T}"/>, nên <c>Cells.Add</c> / <c>Cells.Clear</c> /
+        /// <c>Cells.Insert</c> / <c>Cells[i] = …</c> KHÔNG biên dịch nổi nữa.
+        /// <para>Cùng lối siết đã dùng cho <c>TypeSpec.Fields</c> và <c>ConfigSchema.All</c>, và không
+        /// phải cho đẹp: mọi lần sửa lọt ra ngoài các hàm của mô hình là qua mặt <see cref="Dirty"/> và
+        /// <see cref="Undo"/> — nút Lưu vẫn xám, người dùng đóng cửa sổ là mất trắng trong im lặng.
+        /// Tab Đội hình hôm nay không đi lối đó, nhưng tab Tướng và tab Màn chơi thì chưa ai viết.</para>
+        /// <para>CÒN MỘT KHE HỞ: phần tử vẫn là đối tượng sống nên <c>Cells[0].X = 5</c> vẫn biên dịch
+        /// được — C# không có "chỉ đọc sâu". Khe đó bịt bằng test quét mã nguồn các tab (xem
+        /// <c>Tab_Editor_KHONG_Duoc_Sua_Thang_Vao_Cells</c>); lối ĐÚNG là các hàm <c>SetCell*</c>.</para></summary>
+        public IReadOnlyList<FormationCellDto> Cells => _cells;
 
         /// <summary>Chỉ số ô đang chọn; -1 = không chọn. Chỉ số ngoài khoảng được coi như không chọn
         /// (mọi hàm đều tự kiểm) — đổi lựa chọn KHÔNG phải là một sửa đổi nên không sinh bước hoàn tác.</summary>
@@ -190,7 +197,12 @@ namespace Ctxd.Config
         /// EX/EY được SINH RA, còn X/Y giữ nguyên từng bit — đó chính là cách khai một ô "khi giao tranh
         /// thì nhô lên" mà vẫn giữ chỗ đứng lúc chờ.
         /// <para><paramref name="snap"/> = true → bám lưới <see cref="GridStep"/>.
-        /// Dời tới đúng chỗ đang đứng = không làm gì, không làm bẩn (chống việc bấm hụt cũng tính là sửa).</para></summary>
+        /// Dời tới đúng chỗ đang đứng = không làm gì, không làm bẩn (chống việc bấm hụt cũng tính là sửa).</para>
+        /// <para>"Chỗ đang đứng" ở thế chiến là chỗ đứng HIỆU LỰC (<see cref="ToaDoX"/>), tức đã tính cả
+        /// luật rơi-về-X/Y. Nhờ vậy nhích chuột một pixel rồi thả về đúng chỗ cũ trên một ô CHƯA khai
+        /// EX/EY thì KHÔNG sinh ra EX/EY: file không tự mọc thêm hai khoá bằng đúng X/Y, và cờ bẩn không
+        /// bật cho một thao tác mà người dùng coi là "chưa làm gì". Muốn ghim EX/EY đúng bằng X/Y thì
+        /// khai TƯỜNG MINH bằng <see cref="SetCellNumber"/> (tab có sẵn công tắc "khai riêng").</para></summary>
         public void MoveSelected(float x, float y, bool snap)
         {
             if (!HasSelection) return;
@@ -199,7 +211,7 @@ namespace Ctxd.Config
             var c = _cells[Selected];
             if (TheChien)
             {
-                if (c.EX.HasValue && c.EY.HasValue && c.EX.Value == x && c.EY.Value == y) return;
+                if (ToaDoX(c, true) == x && ToaDoY(c, true) == y) return;
                 PushChain(Selected, null);
                 c.EX = x; c.EY = y;
             }
@@ -420,6 +432,19 @@ namespace Ctxd.Config
         public void MarkSaved()
         {
             _savedRev = _rev;
+            _chaining = false;
+        }
+
+        /// <summary>Ngược lại của <see cref="MarkSaved"/>: tuyên bố "nội dung này KHÁC bản trên đĩa".
+        /// <para>Sinh ra cho MỘT việc: khôi phục một phiên sửa dở sau khi Unity nạp lại miền ứng dụng
+        /// (biên dịch lại script). Mô hình vừa dựng lại từ ảnh chụp nên nó TƯỞNG mình sạch, trong khi
+        /// người dùng vẫn còn thay đổi chưa ghi — không có hàm này thì cửa sổ mở lên với nút Lưu xám
+        /// và chấm "● chưa lưu" tắt, rồi người ta đóng nó đi mà mất trắng.</para>
+        /// <para>Dùng một "vân tay" chưa từng được cấp cho trạng thái nào (số âm; các số thật bắt đầu
+        /// từ 0 rồi tăng dần), nên cách duy nhất để sạch trở lại là ghi ra đĩa thật.</para></summary>
+        public void MarkUnsaved()
+        {
+            _savedRev = -1;
             _chaining = false;
         }
 

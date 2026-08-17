@@ -29,6 +29,17 @@ namespace Ctxd.EditorTools
 
         /// <summary>Người dùng bấm vào một dòng trong khay soát lỗi: đưa con mắt tới đúng chỗ sai.</summary>
         void Reveal(ConfigIssue issue);
+
+        /// <summary>Gói việc đang làm dở thành MỘT chuỗi, để nó sống qua lần Unity nạp lại miền ứng
+        /// dụng. <c>null</c> = không có gì đáng giữ.
+        /// <para>Không phải chuyện hiếm mà là chuyện HÀNG NGÀY: mỗi lần biên dịch lại script — sửa
+        /// một dòng C#, hay chỉ cần Unity nhập lại asset — là mọi đối tượng C# trong Editor bị vứt
+        /// đi và dựng lại. Không có hàm này thì hai mươi phút xếp quân bay mất không một lời.</para></summary>
+        string LuuPhien();
+
+        /// <summary>Nhận lại chuỗi của lần trước. Tab chỉ nên CẤT nó rồi áp dụng khi đã nạp xong dữ
+        /// liệu — <c>OnEnable</c> chạy trước cả lần vẽ đầu tiên, lúc tab chưa đọc file.</summary>
+        void KhoiPhucPhien(string phien);
     }
 
     /// <summary>
@@ -77,8 +88,53 @@ namespace Ctxd.EditorTools
             // biên dịch lại, và được mở thẳng bằng GetWindow trong kịch bản kiểm chứng.
             titleContent = new GUIContent(TitleText);
             minSize = new Vector2(900f, 600f);
+            saveChangesMessage = "Bàn Công Cụ còn thay đổi chưa ghi ra đĩa. Lưu lại trước khi đóng?";
             _dataDir = DoThuMucDuLieu();
             if (_tabs == null) _tabs = TaoCacTab();
+
+            // Nhận lại việc đang làm dở của TRƯỚC lần nạp miền ứng dụng. Trường thường của C# không
+            // sống qua đó được — cả mảng _tabs cũng vừa bị vứt đi và dựng lại ngay ở trên.
+            _tab = SessionState.GetInt(KhoaTab, 0);
+            if (_tab < 0 || _tab >= _tabs.Length) _tab = 0;
+            for (int i = 0; i < _tabs.Length; i++)
+                _tabs[i].KhoiPhucPhien(SessionState.GetString(KhoaPhien(i), ""));
+        }
+
+        /// <summary>Unity gọi ngay TRƯỚC khi nạp lại miền ứng dụng (và khi đóng cửa sổ). Đây là lần
+        /// cuối cùng mã của ta còn chạy được, nên phải gói mọi thứ đang dở tại đây.
+        /// <para><c>SessionState</c> chứ không phải <c>EditorPrefs</c>: nó sống đúng một phiên Unity
+        /// rồi tự mất. Một bản nháp cũ từ tuần trước bật lên đè cái người ta đang làm còn tệ hơn là
+        /// không giữ gì.</para></summary>
+        void OnDisable()
+        {
+            if (_tabs == null) return;
+            SessionState.SetInt(KhoaTab, _tab);
+            for (int i = 0; i < _tabs.Length; i++)
+                SessionState.SetString(KhoaPhien(i), _tabs[i].LuuPhien() ?? "");
+        }
+
+        const string KhoaTab = "Ctxd.Workbench.Tab";
+        static string KhoaPhien(int i) => "Ctxd.Workbench.Phien." + i;
+
+        /// <summary>Unity gọi khi người dùng đóng cửa sổ lúc <see cref="EditorWindow.hasUnsavedChanges"/>
+        /// đang bật và họ chọn "Lưu". Ném lỗi khi ghi hỏng là CỐ Ý: Unity giữ cửa sổ lại thay vì đóng
+        /// đi kèm theo dữ liệu, đúng thứ ta muốn.</summary>
+        public override void SaveChanges()
+        {
+            var hong = new List<string>();
+            foreach (var t in _tabs)
+            {
+                if (!t.Dirty) continue;
+                string loi;
+                if (!t.Save(out loi)) hong.Add(t.Title + ": " + loi);
+            }
+            if (hong.Count > 0)
+            {
+                _loiLuu = string.Join("\n", hong);
+                throw new System.Exception("không lưu được — " + _loiLuu);
+            }
+            base.SaveChanges();     // BẮT BUỘC: nó mới là chỗ tắt hasUnsavedChanges
+            Soat();
         }
 
         /// <summary>Bốn tab của bản thiết kế. Ba tab sau chưa có nội dung — chỗ trống có tên còn hơn
@@ -95,6 +151,10 @@ namespace Ctxd.EditorTools
         void OnGUI()
         {
             if (_tabs == null) _tabs = TaoCacTab();
+
+            // Bật cơ chế sẵn có của Unity: có cờ này thì đóng cửa sổ sẽ HỎI chứ không lặng lẽ vứt.
+            // Đặt mỗi frame vì nó rẻ và vì không có một chỗ nào khác biết chắc khi nào cờ bẩn đổi.
+            hasUnsavedChanges = CoTabBan();
 
             VeThanhTren();
             VeDongDuLieu();
@@ -392,5 +452,10 @@ namespace Ctxd.EditorTools
         }
 
         public void Reveal(ConfigIssue issue) => _dangCho = issue;
+
+        /// <summary>Chưa sửa được gì thì cũng chẳng có gì để giữ qua lần biên dịch lại.</summary>
+        public string LuuPhien() => null;
+
+        public void KhoiPhucPhien(string phien) { }
     }
 }

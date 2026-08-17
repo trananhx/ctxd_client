@@ -55,6 +55,14 @@ namespace Ctxd.EditorTools
 
         ConfigIssue _choXem;
 
+        /// <summary>Chuỗi phiên nhận từ cửa sổ lúc <c>OnEnable</c>, chờ áp khi đã nạp xong thư viện.</summary>
+        string _phienCho;
+
+        /// <summary>Lời báo "vừa qua một lần biên dịch lại" — hiện cho tới khi người dùng tự tắt.
+        /// Khôi phục trong IM LẶNG cũng nguy hiểm gần bằng mất trong im lặng: người dùng phải biết
+        /// mình đang cầm một bản CHƯA LƯU và ngăn xếp hoàn tác đã bị cắt.</summary>
+        string _canhBaoPhien;
+
         // ── Giao kèo với cửa sổ ──────────────────────────────────────────────────
 
         public string Title => "Đội hình";
@@ -101,11 +109,58 @@ namespace Ctxd.EditorTools
             if (o >= 0 && _mh != null && o < _mh.Cells.Count) _mh.Selected = o;
         }
 
+        // ── Sống qua lần Unity nạp lại miền ứng dụng ─────────────────────────────
+        //
+        //  Mỗi lần biên dịch lại script là mọi đối tượng C# trong Editor bị vứt đi và dựng lại.
+        //  Không gói lại thì người dùng xếp quân hai mươi phút, sực nhớ sửa một dòng C#, quay lại
+        //  thấy sân trống — và KHÔNG MỘT LỜI báo là vừa mất cái gì.
+
+        public string LuuPhien() => FormationEditSession.Pack(_mh, _iDoiHinh);
+
+        public void KhoiPhucPhien(string phien) => _phienCho = phien;
+
+        /// <summary>Áp ảnh chụp phiên trước lên thư viện VỪA NẠP LẠI — gọi ngay sau khi đọc file, vì
+        /// trước đó chưa có thư viện để mà tra đội hình nào.
+        /// <para>Không tìm ra chỗ (đội hình bị xoá khỏi file từ bên ngoài) thì KÊU TO chứ không lặng
+        /// lẽ dựng lại vào một chỗ bất kỳ — dựng nhầm chỗ rồi bấm Lưu là đè mất đội hình khác.</para></summary>
+        void ApPhienDaCat()
+        {
+            var p = FormationEditSession.Unpack(_phienCho);
+            _phienCho = null;
+            if (p == null || _lib == null) return;
+
+            int i = p.TimChoTrong(_lib.Formations);
+            if (i < 0)
+            {
+                _canhBaoPhien = $"Unity vừa biên dịch lại script. Bản sửa dở của đội hình \"{p.Id}\" ĐÃ được "
+                              + "giữ lại, nhưng trong formations.json không còn chỗ nào nhận nó (đội hình bị "
+                              + "xoá hoặc đổi Id từ bên ngoài) nên KHÔNG khôi phục được. Kiểm lại file trước "
+                              + "khi bấm Lưu.";
+                return;
+            }
+
+            _iDoiHinh = i;
+            _mh = p.DungLaiMoHinh();
+            if (p.Dirty)
+                _canhBaoPhien = "Unity vừa biên dịch lại script. Bản sửa DỞ đã được khôi phục và vẫn đang ở "
+                              + "trạng thái CHƯA LƯU — nhưng LỊCH SỬ HOÀN TÁC thì không giữ qua được, nút "
+                              + "Hoàn tác bắt đầu lại từ đây.";
+        }
+
         // ── Vẽ ───────────────────────────────────────────────────────────────────
 
         public void Draw(CtxdWorkbench w)
         {
             NapNeuCan(w.DataDir);
+
+            // Vẽ TRƯỚC MỌI THỨ, kể cả trước lời báo lỗi nạp: đây là câu duy nhất cho người dùng biết
+            // họ vừa đi qua một lần biên dịch lại và đang cầm cái gì trong tay.
+            if (!string.IsNullOrEmpty(_canhBaoPhien))
+            {
+                EditorGUILayout.Space(4f);
+                EditorGUILayout.HelpBox(_canhBaoPhien, MessageType.Warning);
+                if (GUILayout.Button("Đã hiểu", GUILayout.Width(90f))) _canhBaoPhien = null;
+            }
 
             if (_lib == null)
             {
@@ -610,6 +665,7 @@ namespace Ctxd.EditorTools
             _loiLuu = "";
             _lib = ConfigDocStore.ReadFormations(dir, out _loiNap);
             if (_lib != null && _lib.Formations.Count > 0) MoDoiHinh(0);
+            ApPhienDaCat();          // đè lên đội hình mặc định ở trên nếu có việc đang làm dở
         }
 
         void MoDoiHinh(int i)
@@ -662,31 +718,44 @@ namespace Ctxd.EditorTools
             return int.TryParse(duong.Substring(i + khoa.Length, j - i - khoa.Length), out n) ? n : -1;
         }
 
-        /// <summary>Viết tắt hai chữ của binh chủng. Tên lạ → "?" chứ không giả vờ hợp lệ; bỏ trống →
-        /// "·" nghĩa là "theo binh chủng của tướng".</summary>
-        static string VietTat(string troop)
+        /// <summary>Màu ô theo binh chủng, tra bằng CHỈ SỐ của <see cref="NhanBinhChung"/> — cùng thứ
+        /// tự với bảng chữ viết tắt, nên hai bảng không thể lệch nhau mà không thấy.</summary>
+        static readonly Color[] MauTheoChiSo =
         {
-            if (string.IsNullOrEmpty(troop)) return "·";
-            if (Trung(troop, "KyBinh")) return "Ky";
-            if (Trung(troop, "ThuongBinh")) return "Th";      // bộ binh là ThuongBinh — KHÔNG có "BoBinh"
-            if (Trung(troop, "CungBinh")) return "Cu";
-            if (Trung(troop, "ChienXa")) return "Xa";
-            if (Trung(troop, "MuuSi")) return "Mu";
-            return "?";
-        }
+            new Color(0.85f, 0.45f, 0.20f, 0.95f),   // KyBinh    — cam
+            new Color(0.25f, 0.50f, 0.80f, 0.95f),   // ThuongBinh— xanh dương
+            new Color(0.30f, 0.65f, 0.35f, 0.95f),   // CungBinh  — xanh lá
+            new Color(0.55f, 0.40f, 0.75f, 0.95f),   // ChienXa   — tím
+            new Color(0.80f, 0.70f, 0.25f, 0.95f),   // MuuSi     — vàng
+        };
+
+        static readonly Color MauChuaKhai = new Color(0.42f, 0.45f, 0.50f, 0.95f);
+        static readonly Color MauLa = new Color(0.80f, 0.20f, 0.25f, 0.95f);
+
+        static bool _daKeuLechBang;
+
+        /// <summary>Viết tắt hai chữ để vẽ lên ô. Bảng nằm ở <see cref="NhanBinhChung"/> (thuần C#)
+        /// chứ không ở đây, để <c>dotnet test</c> đối chiếu được nó với bảng mô tả — thêm binh chủng
+        /// thứ sáu mà quên khai nhãn thì bộ test ĐỎ, chứ không phải người dùng phát hiện qua một ô
+        /// màu đỏ khó hiểu.</summary>
+        static string VietTat(string troop) => NhanBinhChung.VietTat(troop);
 
         static Color MauBinhChung(string troop)
         {
-            if (string.IsNullOrEmpty(troop)) return new Color(0.42f, 0.45f, 0.5f, 0.95f);
-            if (Trung(troop, "KyBinh")) return new Color(0.85f, 0.45f, 0.2f, 0.95f);
-            if (Trung(troop, "ThuongBinh")) return new Color(0.25f, 0.5f, 0.8f, 0.95f);
-            if (Trung(troop, "CungBinh")) return new Color(0.3f, 0.65f, 0.35f, 0.95f);
-            if (Trung(troop, "ChienXa")) return new Color(0.55f, 0.4f, 0.75f, 0.95f);
-            if (Trung(troop, "MuuSi")) return new Color(0.8f, 0.7f, 0.25f, 0.95f);
-            return new Color(0.8f, 0.2f, 0.25f, 0.95f);       // binh chủng gõ sai: ĐỎ, để đập vào mắt
-        }
+            // Bảng màu sống trong Unity nên không test được; bù lại nó tự soi mình mỗi lần vẽ.
+            if (!_daKeuLechBang && MauTheoChiSo.Length != NhanBinhChung.SoBinhChungCoNhan)
+            {
+                _daKeuLechBang = true;
+                Debug.LogError($"[CTXD] bảng màu binh chủng của tab có {MauTheoChiSo.Length} mục nhưng "
+                             + $"NhanBinhChung có {NhanBinhChung.SoBinhChungCoNhan} — binh chủng thiếu màu "
+                             + "sẽ hiện ĐỎ như gõ sai. Bổ sung màu trong TabFormation.MauTheoChiSo.");
+            }
 
-        static bool Trung(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(troop)) return MauChuaKhai;
+            int i = NhanBinhChung.ChiSo(troop);
+            // Tên lạ HOẶC tên đúng mà thiếu màu: cùng một đường — ĐỎ, để đập vào mắt.
+            return i < 0 || i >= MauTheoChiSo.Length ? MauLa : MauTheoChiSo[i];
+        }
 
         void VeVien(Rect r, Color mau, float day)
         {
