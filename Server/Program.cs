@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Threading;
 using Ctxd.Battle.Sim;
 using Ctxd.Battle.Sim.Net;
+using Ctxd.Server.Workbench;
 
 namespace Ctxd.Server
 {
@@ -16,6 +17,7 @@ namespace Ctxd.Server
     ///   genformations      — sinh lại 4 preset vào data/formations.json (ĐÈ bản cùng Id, có .bak).
     ///   gendocs            — sinh docs/config-reference.md từ ConfigSchema (bảng mô tả 106 trường).
     ///   validate           — soát lỗi mọi file trong Server/data/ và in ra chỗ sai. Thoát != 0 nếu có LỖI.
+    ///   workbench [cổng]   — bàn công cụ config chạy trong trình duyệt (mặc định 127.0.0.1:5177).
     /// </summary>
     public static class Program
     {
@@ -29,8 +31,52 @@ namespace Ctxd.Server
                 case "genformations": return GenFormations();
                 case "gendocs":      return GenDocs();
                 case "validate":     return Validate();
+                case "workbench":    return Workbench(args);
                 default:             new TcpServer().Run(); return 0;
             }
+        }
+
+        /// <summary>
+        /// Bật bàn công cụ config trong trình duyệt. Chạy tới khi bấm Ctrl+C.
+        /// <para>Cổng mặc định <see cref="WorkbenchHost.CongMacDinh"/> (5177), đổi được bằng
+        /// <c>-- workbench 5180</c> — cần thiết khi máy đã có thứ khác chiếm cổng đó.</para>
+        /// </summary>
+        private static int Workbench(string[] args)
+        {
+            int port = WorkbenchHost.CongMacDinh;
+            if (args.Length > 1)
+            {
+                if (!int.TryParse(args[1], out port) || port < 1 || port > 65535)
+                {
+                    // Nói ra chứ không lặng lẽ dùng mặc định: người gõ "workbench 51800" mà máy chủ
+                    // im lặng mở 5177 thì họ sẽ ngồi chờ ở cổng không có ai.
+                    Console.WriteLine($"[bàn công cụ] '{args[1]}' không phải số cổng hợp lệ (1–65535).");
+                    return 1;
+                }
+            }
+
+            WorkbenchHost.Start(port, ResolveWebRoot(), ScenarioLoader.ResolveDataDir());
+            return 0;
+        }
+
+        /// <summary>Tìm thư mục trang web (<c>www</c>). Cạnh exe TRƯỚC — đó là bản csproj vừa chép ra,
+        /// khớp đúng với bản mã nguồn vừa biên dịch; không thấy thì lần ngược lên tìm gốc repo, cùng
+        /// khuôn mẫu với <see cref="ResolveDocsDir"/> (số cấp phải lùi đổi theo cấu hình build, nên
+        /// nhận ra gốc repo bằng DẤU HIỆU chứ không đếm cấp).</summary>
+        private static string ResolveWebRoot()
+        {
+            string canhExe = Path.Combine(AppContext.BaseDirectory, "Workbench", "www");
+            if (Directory.Exists(canhExe)) return canhExe;
+
+            var d = new DirectoryInfo(AppContext.BaseDirectory);
+            for (int i = 0; i < 8 && d != null; i++, d = d.Parent)
+            {
+                string ungVien = Path.Combine(d.FullName, "Server", "Workbench", "www");
+                if (Directory.Exists(ungVien)) return ungVien;
+            }
+            // Không thấy: trả về chỗ đáng lẽ phải có — WorkbenchHost sẽ in rõ "KHÔNG TỒN TẠI"
+            // ngay lúc khởi động, hơn là để người dùng gặp trang 404 trắng rồi tự đoán.
+            return canhExe;
         }
 
         /// <summary>Số file JSON hỏng cú pháp gặp trong lượt <see cref="Validate"/>. Đếm riêng khỏi

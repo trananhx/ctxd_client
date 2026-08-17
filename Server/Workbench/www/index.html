@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!--
+  Trang TẠM của bàn công cụ config — bước này chỉ cần chứng minh CẢ HAI đường đều thông:
+  file tĩnh (chính trang này) và đường hỏi dữ liệu (/api/schema). Giao diện kéo thả thật
+  thuộc bước sau.
+
+  QUY TẮC SỐNG CÒN cho mọi thứ viết trong thư mục này: KHÔNG khai lại tên trường, nhãn tiếng
+  Việt, hay danh sách giá trị hợp lệ ở đây. Tất cả HỎI /api/schema. Bảng mô tả trong
+  Assets/Ctxd/Config là nguồn sự thật duy nhất, có test giữ; chép sang JavaScript là tạo ra
+  nguồn thứ hai, rồi hai bên trôi xa nhau mà không ai phát hiện.
+-->
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bàn Công Cụ Config</title>
+  <style>
+    body { font-family: Segoe UI, system-ui, sans-serif; max-width: 46rem; margin: 3rem auto;
+           padding: 0 1.25rem; line-height: 1.6; color: #1b1b1b; }
+    h1 { margin-bottom: .25rem; }
+    .phu { color: #666; margin-top: 0; }
+    #ketqua { margin-top: 1.5rem; padding: 1rem 1.25rem; border-left: 4px solid #999; background: #f6f6f6; }
+    #ketqua.xong { border-left-color: #2e7d32; }
+    #ketqua.hong { border-left-color: #c62828; }
+    ul { padding-left: 1.25rem; }
+    code { background: #eee; padding: .1rem .3rem; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <h1>Bàn Công Cụ Config</h1>
+  <p class="phu">Máy chủ cục bộ đang chạy. Trang này chưa phải giao diện thật — nó chỉ kiểm tra đường truyền.</p>
+
+  <div id="ketqua">Đang hỏi <code>/api/schema</code>…</div>
+
+  <script>
+    // Hỏi máy chủ, không tự khai. Xem ghi chú ở đầu file.
+    fetch('/api/schema')
+      .then(function (r) {
+        if (!r.ok) throw new Error('máy chủ trả mã ' + r.status);
+        return r.json();
+      })
+      .then(function (bang) {
+        var soTruong = bang.reduce(function (n, t) { return n + t.fields.length; }, 0);
+        var muc = bang.map(function (t) {
+          return '<li><b>' + t.name + '</b> (<code>' + t.id + '</code>) — '
+               + t.fields.length + ' trường · <code>' + t.owner + '</code></li>';
+        }).join('');
+        document.getElementById('ketqua').className = 'xong';
+        document.getElementById('ketqua').innerHTML =
+          '<b>Đọc được ' + bang.length + ' bảng mô tả, tổng ' + soTruong + ' trường.</b><ul>' + muc + '</ul>';
+      })
+      .catch(function (e) {
+        document.getElementById('ketqua').className = 'hong';
+        document.getElementById('ketqua').textContent = 'KHÔNG hỏi được /api/schema: ' + e.message;
+      });
+  </script>
+</body>
+</html>

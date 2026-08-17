@@ -20,5 +20,9 @@
     <Compile Include="..\..\Server\BattleSession.cs" />
     <Compile Include="..\..\Server\ScenarioLoader.cs" />
     <Compile Include="..\..\Server\FormationLoader.cs" />
+    <!-- Bàn công cụ web: WorkbenchApi.SchemaJson() là HỢP ĐỒNG với trang web, phải có test giữ.
+         Gom cả thư mục thay vì kê từng file — bước sau còn thêm đường /api/... nữa, và một file
+         mới lặng lẽ không có test là đúng thứ quy ước này sinh ra để chặn. -->
+    <Compile Include="..\..\Server\Workbench\**\*.cs" />
   </ItemGroup>
 </Project>
