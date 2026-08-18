@@ -87,6 +87,16 @@ namespace Ctxd.EditorTools
         int _tab = TrangChao;
 
         string _dataDir = "";
+
+        /// <summary>Thư mục dò tự động — chỗ "Về mặc định" quay về, và mốc để biết người dùng có
+        /// đang trỏ đi chỗ khác hay không. Dò một lần lúc mở chứ không dò lại mỗi frame.</summary>
+        string _thuMucMacDinh = "";
+
+        /// <summary>Câu giải thích khi lựa chọn đã lưu KHÔNG dùng được nữa (thư mục bị xoá, đổi tên,
+        /// ổ mạng rút ra). Phải nói ra chứ không âm thầm quay về mặc định: người dùng sửa cả buổi
+        /// vào một thư mục, rồi mở lại thấy dữ liệu cũ mà không hiểu công của mình đi đâu.</summary>
+        string _canhBaoThuMuc = "";
+
         readonly List<ConfigIssue> _issues = new List<ConfigIssue>();
         bool _daSoat;                       // phân biệt "chưa soát lần nào" với "soát rồi, sạch"
         string _loiLuu = "";
@@ -114,7 +124,8 @@ namespace Ctxd.EditorTools
             titleContent = new GUIContent(TitleText);
             minSize = new Vector2(900f, 600f);
             saveChangesMessage = "Bàn Công Cụ còn thay đổi chưa ghi ra đĩa. Lưu lại trước khi đóng?";
-            _dataDir = DoThuMucDuLieu();
+            _thuMucMacDinh = DoThuMucDuLieu();
+            _dataDir = ThuMucLucMo();
             if (_tabs == null) _tabs = TaoCacTab();
 
             // Nhận lại việc đang làm dở của TRƯỚC lần nạp miền ứng dụng. Trường thường của C# không
@@ -390,17 +401,59 @@ namespace Ctxd.EditorTools
             EditorGUILayout.BeginHorizontal(EditorStyles.helpBox);
             if (string.IsNullOrEmpty(_dataDir))
                 EditorGUILayout.LabelField(
-                    "Chưa dò ra thư mục dữ liệu — cần một thư mục Server/data ở cùng cây thư mục với Assets.",
+                    "Chưa dò ra thư mục dữ liệu — bấm \"Chọn thư mục…\" để trỏ tay tới nơi chứa các file .json.",
                     LoiStyle);
             else
-                EditorGUILayout.LabelField("Dữ liệu: " + _dataDir, EditorStyles.miniLabel);
+                EditorGUILayout.LabelField(
+                    "Dữ liệu: " + _dataDir + (DangTroChoKhac() ? "   (khác mặc định)" : ""),
+                    EditorStyles.miniLabel);
 
-            if (GUILayout.Button("Dò lại", EditorStyles.miniButton, GUILayout.Width(60f)))
-                _dataDir = DoThuMucDuLieu();
+            if (GUILayout.Button(new GUIContent("Chọn thư mục…",
+                    "Trỏ công cụ sang một thư mục dữ liệu khác — thư mục xuất cho server khác, bản "
+                    + "sao lưu, hay bộ dữ liệu thử nghiệm. Nhớ trên MÁY BẠN, không lên git."),
+                    EditorStyles.miniButton, GUILayout.Width(100f)))
+                ChonThuMuc();
+
+            // Chỉ hiện khi có nghĩa: nút "Về mặc định" lúc đang Ở mặc định là một nút không làm gì,
+            // và nút không làm gì dạy người dùng rằng bấm nút ở đây có thể vô ích.
+            using (new EditorGUI.DisabledScope(!DangTroChoKhac()))
+                if (GUILayout.Button(new GUIContent("Về mặc định",
+                        "Quay lại thư mục công cụ tự dò ra: " +
+                        (string.IsNullOrEmpty(_thuMucMacDinh) ? "(chưa dò ra)" : _thuMucMacDinh)),
+                        EditorStyles.miniButton, GUILayout.Width(90f)))
+                    DoiThuMuc(_thuMucMacDinh);
             EditorGUILayout.EndHorizontal();
+
+            if (!string.IsNullOrEmpty(_canhBaoThuMuc))
+                EditorGUILayout.HelpBox(_canhBaoThuMuc, MessageType.Warning);
 
             if (!string.IsNullOrEmpty(_loiLuu))
                 EditorGUILayout.HelpBox(_loiLuu, MessageType.Error);
+        }
+
+        /// <summary>Mở hộp thoại chọn thư mục của hệ điều hành.
+        /// <para>Bấm Huỷ trả về chuỗi rỗng — phải kiểm, nếu không thì huỷ lại thành "đổi sang thư
+        /// mục rỗng" và người dùng mất chỗ đang đứng vì một cú bấm nhầm.</para></summary>
+        void ChonThuMuc()
+        {
+            string batDau = !string.IsNullOrEmpty(_dataDir) ? _dataDir
+                          : !string.IsNullOrEmpty(_thuMucMacDinh) ? _thuMucMacDinh
+                          : Application.dataPath;
+
+            string chon = EditorUtility.OpenFolderPanel("Chọn thư mục dữ liệu config", batDau, "");
+            if (string.IsNullOrEmpty(chon)) return;          // người dùng bấm Huỷ
+
+            // Nhớ TRƯỚC khi đổi, dán SAU khi đổi: DoiThuMuc xoá câu cảnh báo cũ (đúng như nó nên
+            // làm), nên đặt câu mới trước lời gọi là tự tay nuốt nó đi.
+            bool trong = !ThuMucDuLieu.CoFileConfig(chon);
+            if (!DoiThuMuc(chon)) return;
+
+            // Thư mục không có file quen mặt vẫn cho dùng — có thể họ cố ý dựng bộ mới từ đầu. Nhưng
+            // nói ra, vì đây cũng đúng là dấu hiệu của việc chọn nhầm một cấp thư mục.
+            if (trong)
+                _canhBaoThuMuc = "Thư mục vừa chọn chưa có file config nào (formations.json, roster.json, "
+                               + "stages.json, scenario.json). Nếu bạn đang dựng bộ dữ liệu mới thì đúng "
+                               + "rồi; còn không thì kiểm lại xem có chọn nhầm thư mục cha không.";
         }
 
         // ── Khay soát lỗi ────────────────────────────────────────────────────────
@@ -568,6 +621,76 @@ namespace Ctxd.EditorTools
                 if (Directory.Exists(ung_vien)) return ung_vien;
             }
             return "";
+        }
+
+        /// <summary>Khoá cất lựa chọn thư mục. Gắn theo dự án nên hai dự án mở trên cùng một máy
+        /// không giẫm lên nhau.</summary>
+        static string KhoaThuMuc() => ThuMucDuLieu.KhoaNho(Application.dataPath);
+
+        /// <summary>
+        /// Thư mục dùng lúc mở cửa sổ: lựa chọn đã nhớ nếu còn dùng được, không thì về mặc định.
+        ///
+        /// <para><c>EditorPrefs</c> chứ không phải <c>SessionState</c>: đây là thứ phải sống qua cả
+        /// lần tắt Unity — chọn lại thư mục mỗi sáng là thứ người ta bỏ dùng sau ba ngày. Và nó nằm
+        /// trong sổ tay của Unity trên MÁY người dùng, không lên git, đúng như đã chốt.</para>
+        /// </summary>
+        string ThuMucLucMo()
+        {
+            _canhBaoThuMuc = "";
+            string daNho = EditorPrefs.GetString(KhoaThuMuc(), "");
+            if (string.IsNullOrEmpty(daNho)) return _thuMucMacDinh;
+
+            string vuong = ThuMucDuLieu.LyDoKhongDungDuoc(daNho);
+            if (vuong == null) return ThuMucDuLieu.ChuanHoa(daNho);
+
+            // Nói ra và QUÊN lựa chọn hỏng đi, để lần mở sau không kêu lại cùng một câu.
+            _canhBaoThuMuc = $"Thư mục bạn đã chọn không dùng được nữa ({vuong}) — đã quay về mặc định.";
+            EditorPrefs.DeleteKey(KhoaThuMuc());
+            return _thuMucMacDinh;
+        }
+
+        /// <summary>Đang trỏ vào chỗ KHÁC thư mục dò tự động hay không — dùng để dán nhãn cho đúng.
+        /// So bằng <see cref="ThuMucDuLieu.CungMotCho"/> chứ không so chuỗi: hộp thoại của Unity trả
+        /// gạch xuôi còn <c>Path.Combine</c> dựng gạch ngược, so thẳng là dán nhãn oan vĩnh viễn.</summary>
+        bool DangTroChoKhac()
+            => !string.IsNullOrEmpty(_dataDir) && !ThuMucDuLieu.CungMotCho(_dataDir, _thuMucMacDinh);
+
+        /// <summary>
+        /// Đổi thư mục dữ liệu. Hỏi trước nếu còn việc chưa lưu — đổi thư mục là mọi tab nạp lại từ
+        /// chỗ mới, và phần đang sửa dở bay theo.
+        /// </summary>
+        /// <returns>true = đã đổi thật. false = vướng lỗi, trùng chỗ đang đứng, hoặc người dùng
+        /// đổi ý ở hộp thoại — nơi gọi cần biết để đừng dán một câu cảnh báo về thư mục không hề
+        /// được chọn.</returns>
+        bool DoiThuMuc(string moi)
+        {
+            string vuong = ThuMucDuLieu.LyDoKhongDungDuoc(moi);
+            if (vuong != null) { _loiLuu = "Không đổi được thư mục: " + vuong; return false; }
+
+            string chuan = ThuMucDuLieu.ChuanHoa(moi);
+            if (ThuMucDuLieu.CungMotCho(chuan, _dataDir)) return false;   // chọn lại đúng chỗ đang đứng
+
+            if (CoTabBan() && !EditorUtility.DisplayDialog(
+                    "Còn việc chưa lưu",
+                    "Đổi sang thư mục khác là MỌI tab đọc lại từ chỗ mới, và phần bạn đang sửa dở "
+                    + "sẽ mất.\n\nVẫn đổi?",
+                    "Vứt và đổi", "Để tôi lưu đã"))
+                return false;
+
+            _dataDir = chuan;
+            _canhBaoThuMuc = "";
+            _loiLuu = "";
+            // Nhớ lại NGUYÊN VĂN chỗ mặc định thì xoá khoá đi: mặc định đổi theo chỗ đặt dự án, nên
+            // ghim cứng nó vào sổ tay là tự chuốc một đường dẫn chết khi ai đó chép dự án đi chỗ khác.
+            if (ThuMucDuLieu.CungMotCho(chuan, _thuMucMacDinh)) EditorPrefs.DeleteKey(KhoaThuMuc());
+            else EditorPrefs.SetString(KhoaThuMuc(), chuan);
+
+            // Không phải dựng lại _tabs: NapNeuCan của mỗi tab đã tự so _dir với DataDir và nạp lại
+            // khi lệch. Dựng lại còn xoá mất trạng thái không liên quan tới file (ô đang chọn, cuộn).
+            _issues.Clear();
+            _daSoat = false;
+            Repaint();
+            return true;
         }
 
         /// <summary>Mã ngoại hình CÓ THẬT trong kho art. <b>null = BỎ QUA kiểm này</b> (đúng quy ước

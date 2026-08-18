@@ -53,6 +53,25 @@ thành một file `.bak` nằm cạnh nó.
 - **`● chưa lưu`** — chấm cam trên thanh trên cùng, sáng khi **bất kỳ** tab nào còn việc chưa
   ghi ra đĩa. Trang chào chỉ rõ **tab nào** đang dở.
 
+### Đổi thư mục dữ liệu
+
+Ngay dưới thanh tab có dòng **`Dữ liệu: …`** cho biết công cụ đang đọc/ghi ở đâu, kèm hai nút:
+
+- **`Chọn thư mục…`** — trỏ công cụ sang thư mục khác: bộ dữ liệu xuất cho một server khác, một
+  bản sao lưu, hay một bộ thử nghiệm. Lựa chọn được nhớ **trên máy bạn** (không lên git), và sống
+  qua cả lần tắt Unity.
+- **`Về mặc định`** — quay lại thư mục công cụ tự dò ra. Nút này mờ đi khi bạn đang ở đúng mặc định.
+
+Đang trỏ đi chỗ khác thì cạnh đường dẫn hiện thêm chữ **`(khác mặc định)`**.
+
+Đổi thư mục lúc còn `● chưa lưu` thì công cụ **hỏi trước** — vì đổi xong là cả 4 tab đọc lại từ
+chỗ mới và phần đang sửa dở mất theo.
+
+> **Vì sao có nút này:** mấy file JSON ở đây là **dữ liệu client sinh ra để đưa cho server** —
+> không dòng mã Unity nào đọc chúng lúc chạy. Đường đi của chúng là *công cụ ghi ra → chép nguyên
+> thư mục lên server*. Khi server và client tách hẳn ra hai chỗ, không còn cây thư mục chung nào
+> để dò tự động nữa, và nút này thành cách duy nhất trỏ tới dữ liệu của server.
+
 **Phím tắt:** `Ctrl+S` lưu · `Ctrl+Z` hoàn tác · `Delete` xoá ô đang chọn (tab Đội hình).
 
 Đóng cửa sổ lúc còn `● chưa lưu` thì Unity **hỏi lại** chứ không lặng lẽ vứt.
