@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 using Ctxd.Battle.Sim;
@@ -15,7 +15,7 @@ namespace Ctxd.Tests
             => new Combatant
             {
                 Id = id, DisplayName = id, Faction = f, Troop = TroopType.KyBinh, MaxTroops = 500000, Rows = 2, FiveStar = five,
-                Stats = new GeneralStats(100, 80, 1000, 80, f == Faction.Offense ? 60 : 50, 0), Skill2 = s2, Skill2Variants = variants,
+                Stats = new GeneralStats(100, 80, 1000, 80, f == Faction.Offense ? 60 : 50, 0), MainTactic = s2, TacticVariants = variants,
             };
 
         static (BattleRunner r, List<BattleEvent> ev) Round(Combatant off, Combatant def, Terrain terrain)
@@ -27,11 +27,11 @@ namespace Ctxd.Tests
         }
 
         [Fact]
-        public void Skill2ForTerrain_Returns_Matching_Variant_Else_Base()
+        public void MainTacticForTerrain_Returns_Matching_Variant_Else_Base()
         {
-            var c = new Combatant { Skill2 = T("base"), Skill2Variants = new List<TacticSpec> { T("cityvar", Terrain.City) } };
-            Assert.Equal("cityvar", c.Skill2ForTerrain(Terrain.City).Id);
-            Assert.Equal("base", c.Skill2ForTerrain(Terrain.Plain).Id);
+            var c = new Combatant { MainTactic = T("base"), TacticVariants = new List<TacticSpec> { T("cityvar", Terrain.City) } };
+            Assert.Equal("cityvar", c.MainTacticForTerrain(Terrain.City).Id);
+            Assert.Equal("base", c.MainTacticForTerrain(Terrain.Plain).Id);
         }
 
         [Fact]

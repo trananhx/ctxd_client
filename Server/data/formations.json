@@ -39,6 +39,39 @@
       ]
     },
     {
+      "Id": "canhcung3",
+      "Name": "Cánh Cung (3 hàng)",
+      "Desc": "Bản 3 hàng của Cánh Cung — thế chờ dàn thẳng; giáp lá cà thì tâm hàng nhô lên thành cung.",
+      "Cells": [
+        { "X": -1.0, "Y": 0.0, "EX": -1.0, "EY": 0.0, "Row": 0 },
+        { "X": 0.0, "Y": 0.0, "EX": 0.0, "EY": -0.55, "Row": 0 },
+        { "X": 1.0, "Y": 0.0, "EX": 1.0, "EY": 0.0, "Row": 0 },
+        { "X": -1.0, "Y": 0.0, "EX": -1.0, "EY": 0.0, "Row": 1 },
+        { "X": 0.0, "Y": 0.0, "EX": 0.0, "EY": -0.55, "Row": 1 },
+        { "X": 1.0, "Y": 0.0, "EX": 1.0, "EY": 0.0, "Row": 1 },
+        { "X": -1.0, "Y": 0.0, "EX": -1.0, "EY": 0.0, "Row": 2 },
+        { "X": 0.0, "Y": 0.0, "EX": 0.0, "EY": -0.55, "Row": 2 },
+        { "X": 1.0, "Y": 0.0, "EX": 1.0, "EY": 0.0, "Row": 2 }
+      ]
+    },
+    {
+      "Id": "tachcanh",
+      "Name": "Tiền Quân Tách Cánh",
+      "Desc": "Hai hàng đầu dàn thẳng; hai hàng sau tách làm CÁNH trái/phải neo bên hông, luôn giao tranh.",
+      "Cells": [
+        { "X": -1.0, "Y": 0.0, "Row": 0 },
+        { "X": 0.0, "Y": 0.0, "Row": 0 },
+        { "X": 1.0, "Y": 0.0, "Row": 0 },
+        { "X": -1.0, "Y": 0.0, "Row": 1 },
+        { "X": 0.0, "Y": 0.0, "Row": 1 },
+        { "X": 1.0, "Y": 0.0, "Row": 1 },
+        { "X": -2.4, "Y": 0.0, "Row": 2, "Neo": true },
+        { "X": -2.4, "Y": 0.8, "Row": 2, "Neo": true },
+        { "X": 2.4, "Y": 0.0, "Row": 3, "Neo": true },
+        { "X": 2.4, "Y": 0.8, "Row": 3, "Neo": true }
+      ]
+    },
+    {
       "Id": "canhtrai",
       "Name": "Cánh Trái",
       "Desc": "Cột quân neo bên hông TRÁI, luôn giao tranh.",
@@ -68,6 +101,15 @@
         { "X": 1.0, "Y": 0.0, "Row": 0 },
         { "X": -2.0, "Y": 1.0, "Row": 1, "Troop": "CungBinh" },
         { "X": 2.0, "Y": 1.0, "Row": 1, "Troop": "CungBinh" }
+      ]
+    },
+    {
+      "Id": "doihinh",
+      "Name": "Cánh cung lõm",
+      "Cells": [
+        { "X": -1.0, "Y": 0.0, "Row": 0 },
+        { "X": 0.0, "Y": 0.0, "EX": 0.0, "EY": 0.5, "Row": 0 },
+        { "X": 1.0, "Y": 0.0, "Row": 0 }
       ]
     }
   ]

@@ -43,9 +43,10 @@ Spec đầy đủ: `docs/superpowers/specs/2026-07-29-battle-fx-demo-design.md`.
 
 - **G1 — chỉ hàng đầu diễn đánh**: lunge đổi từ dịch-cả-field-root sang **PER-CELL** (chỉ hàng giao tranh lao lên).
   Config `EngageRows` per-tướng (JSON, wire `CombatantSnapshot.EngageRows`) — vd 2 = cung binh hàng 2 cùng bắn.
-- **G2 — thế cánh cung**: `GroupStyle.RowShape="CanhCung"` (JSON `RowShape`, sống qua 6 đường rebuild — phantom giữ thế);
-  client uốn **CHỈ hàng rowSlot 0** thành cung parabol nhô về địch (`bowDepth` Inspector). Nối dây `RowSnapshot.Shape`
-  vốn ride wire từ đầu mà không ai set/đọc.
+- **G2 — thế cánh cung**: ~~`GroupStyle.RowShape="CanhCung"`~~ **đã đổi cơ chế 2026-08-20** — enum `RowShape` bỏ hẳn,
+  xem [[decisions/formation-shape-single-source-2026-08-20]] (supersedes). Hình dáng nằm trong toạ độ ô của
+  `formations.json` (`canhcung`: ô giữa `EY=-0.55`; cánh: ô `Neo` `X=±2.4`), server bake vào `GroupSnapshot.Ox/Oy/Ex/Ey/Neo`,
+  client đặt quân theo toạ độ (hàng `Free`) — vẫn giữ ngữ nghĩa "chỉ hàng giao tranh mới cong" qua `Ex/Ey`.
 - **G3 — tướng chờ 2 bên đường**: `SyncBench` render các tướng queue chưa ra trận (khác ActiveIndex, còn sống) thành
   hình đại diện đứng dọc rìa (diff theo Id; đứng bằng chân + sort theo chân; dọn khi vào trận/chết/reset).
   Knob: `benchEnabled/benchSideOffset/benchSpacing/benchScale`.

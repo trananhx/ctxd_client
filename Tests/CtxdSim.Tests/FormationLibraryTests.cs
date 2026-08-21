@@ -6,7 +6,7 @@ using Ctxd.Battle.Sim;
 
 namespace Ctxd.Tests
 {
-    /// <summary>Thư viện đội hình data-driven — thay enum RowShape bằng ô có toạ độ.</summary>
+    /// <summary>Thư viện đội hình data-driven — ô có toạ độ là đường khai hình dáng DUY NHẤT (enum dáng hàng đã bỏ).</summary>
     public class FormationLibraryTests
     {
         [Fact]

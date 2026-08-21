@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 namespace Ctxd.Battle.Sim.Net
 {
@@ -137,6 +137,6 @@ namespace Ctxd.Battle.Sim.Net
         public int Power;               // Lực chiến (战力) — composite stat
         public int Level;               // cấp tướng
         public int Rows;                // số hàng quân
-        public string Skill2Name;       // chiến pháp chính (may be null)
+        public string MainTacticName;       // chiến pháp chính (may be null)
     }
 }

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using Xunit;
@@ -46,7 +46,7 @@ namespace Ctxd.Tests
             return o;
         }
 
-        static JObject Tuong(string id, string ten, string binhChung, int quan, JObject skill2 = null)
+        static JObject Tuong(string id, string ten, string binhChung, int quan, JObject mainTactic = null)
         {
             var o = new JObject
             {
@@ -55,7 +55,7 @@ namespace Ctxd.Tests
                 ["Strategy"] = 85, ["Resilience"] = 0.1, ["Rows"] = 4,
                 ["FiveStar"] = true,   // nộ đầy ngay hiệp 1 → thả được chiến pháp sớm
             };
-            if (skill2 != null) o["Skill2"] = skill2;
+            if (mainTactic != null) o["MainTactic"] = mainTactic;
             return o;
         }
 

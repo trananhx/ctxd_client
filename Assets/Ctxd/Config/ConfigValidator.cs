@@ -219,10 +219,16 @@ namespace Ctxd.Config
                 var f = spec.Field(p.Name);
                 if (f == null)
                 {
+                    // Tên ĐÃ BỎ thì nói đích danh tên mới, THAY CHO câu chung chung — chứ không thêm
+                    // vào. Hai câu cho một chỗ sai làm người đọc tưởng có hai chỗ sai (xem luật
+                    // "thiếu Id chỉ kêu MỘT câu"). Và câu chung chung không đoán ra "Skill2" →
+                    // "MainTactic": khoảng cách chuỗi quá xa, GoiY sẽ im.
+                    string cauDaBo = CauChoTenDaBo(p.Name);
                     Them(issues, IssueLevel.Error, file, Noi(path, p.Name),
-                         $"'{p.Name}' không phải trường của {spec.Name} — Newtonsoft vứt khoá lạ đi trong " +
-                         "im lặng, nên thứ bạn vừa khai KHÔNG hề tới được trận đánh.",
-                         GoiY(p.Name, TenTruong(spec)));
+                         cauDaBo
+                         ?? $"'{p.Name}' không phải trường của {spec.Name} — Newtonsoft vứt khoá lạ đi trong " +
+                            "im lặng, nên thứ bạn vừa khai KHÔNG hề tới được trận đánh.",
+                         cauDaBo != null ? "" : GoiY(p.Name, TenTruong(spec)));
                     continue;
                 }
                 // Đường dẫn giữ nguyên cách gõ TRONG FILE (p.Name) chứ không phải tên chuẩn trong
@@ -526,6 +532,18 @@ namespace Ctxd.Config
             bool coDoiHinh = !string.IsNullOrEmpty(ChuoiCua(g, "FormationId"));
             var formation = MangCua(g, "Formation");
 
+            // [ĐƯỜNG ĐÃ BỎ 2026-08-20] RowShape/RowShapes chết hẳn — server bỏ qua chúng bất kể có
+            // FormationId hay không, nên soi Ở ĐÂY, TRƯỚC nhánh coDoiHinh, cho mọi tướng đều bị bắt.
+            if (!string.IsNullOrEmpty(ChuoiCua(g, "RowShape")))
+                Them(issues, IssueLevel.Warning, file, Noi(path, "RowShape"),
+                     "RowShape là đường ĐÃ BỎ — server bỏ qua, quân dàn hàng ngang. Muốn hàng cong/cánh thì " +
+                     "trỏ FormationId vào thư viện formations.json (vd \"canhcung\", \"canhcung3\").");
+            var rowShapes = MangCua(g, "RowShapes");
+            if (rowShapes != null && rowShapes.Count > 0)
+                Them(issues, IssueLevel.Warning, file, Noi(path, "RowShapes"),
+                     "RowShapes là đường ĐÃ BỎ — server bỏ qua, quân dàn hàng ngang. Đội hình tách cánh giờ " +
+                     "khai bằng ô Neo trong thư viện formations.json (vd \"tachcanh\").");
+
             // Khai thừa — không hỏng trận, nhưng người config tưởng mình vừa chỉnh một thứ mà thật
             // ra nó bị vứt đi. Cảnh báo, không phải lỗi.
             if (coDoiHinh)
@@ -533,13 +551,6 @@ namespace Ctxd.Config
                 if (Lay(g, "Deputy") != null)
                     Them(issues, IssueLevel.Warning, file, Noi(path, "Deputy"),
                          "khai cả FormationId lẫn Deputy — server giữ đội hình thư viện và BỎ QUA phó tướng.");
-                if (!string.IsNullOrEmpty(ChuoiCua(g, "RowShape")))
-                    Them(issues, IssueLevel.Warning, file, Noi(path, "RowShape"),
-                         "khai cả FormationId lẫn RowShape — đội hình thư viện thắng, RowShape bị bỏ qua.");
-                var rowShapes = MangCua(g, "RowShapes");
-                if (rowShapes != null && rowShapes.Count > 0)
-                    Them(issues, IssueLevel.Warning, file, Noi(path, "RowShapes"),
-                         "khai cả FormationId lẫn RowShapes — đội hình thư viện thắng, RowShapes bị bỏ qua.");
                 if (formation != null && formation.Count > 0)
                     Them(issues, IssueLevel.Warning, file, Noi(path, "Formation"),
                          "khai cả FormationId lẫn Formation — đội hình thư viện thắng, Formation bị bỏ qua.");
@@ -631,6 +642,30 @@ namespace Ctxd.Config
             {
                 Level = level, File = file, Path = path, Message = message, Suggestion = suggestion ?? "",
             });
+
+        /// <summary>Câu riêng cho những tên trường ĐÃ BỎ; null nếu tên này không nằm trong số đó.
+        /// <para>Ở đây chứ không ở luật riêng của tướng, vì hai lý do. Một: tên cũ lạc vào đâu cũng
+        /// được — phó tướng, tướng trong kịch bản, quân dự bị — nên bắt tại chỗ phát hiện khoá lạ là
+        /// bắt được hết. Hai: nó THAY câu chung chung chứ không thêm câu thứ hai, vì kêu hai câu cho
+        /// một chỗ sai làm người đọc tưởng có hai chỗ sai.</para>
+        /// <para>Câu chung chung không tự đoán ra được: khoảng cách chuỗi từ "Skill2" tới "MainTactic"
+        /// quá xa nên <see cref="GoiY"/> sẽ im, và người sửa không có manh mối nào.</para></summary>
+        static string CauChoTenDaBo(string ten)
+        {
+            if (string.Equals(ten, "Skill1", StringComparison.OrdinalIgnoreCase))
+                return "'Skill1' là ô chiến pháp phụ, đã BỎ HẲN ngày 2026-08-21 — nó chưa bao giờ được "
+                     + "tung ra trong trận, nên tướng chỉ khai mỗi ô này là cả trận chỉ đánh thường. "
+                     + "Chuyển nội dung sang 'MainTactic'; nếu tướng đã có 'MainTactic' rồi thì xoá "
+                     + "'Skill1' đi, vì nó vốn không làm gì cả.";
+            if (string.Equals(ten, "Skill2", StringComparison.OrdinalIgnoreCase))
+                return "'Skill2' là tên CŨ, đã đổi thành 'MainTactic' ngày 2026-08-21. Để nguyên thì "
+                     + "server vứt khoá này đi trong im lặng — tướng sẽ không tung chiến pháp nào cả trận.";
+            if (string.Equals(ten, "Skill2Variants", StringComparison.OrdinalIgnoreCase))
+                return "'Skill2Variants' là tên CŨ, đã đổi thành 'TacticVariants' ngày 2026-08-21. Để "
+                     + "nguyên thì server vứt khoá này đi trong im lặng — tướng mất hết biến thể theo "
+                     + "địa hình.";
+            return null;
+        }
 
         static string GoiY(string sai, IEnumerable<string> ungVien)
         {

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 using Ctxd.Battle.Sim;
@@ -9,12 +9,12 @@ namespace Ctxd.Tests
 {
     public class EndToEndRuleTests
     {
-        static Combatant Hero(string id, Faction f, TacticSpec skill2, params TroopType[] frontRow)
+        static Combatant Hero(string id, Faction f, TacticSpec mainTactic, params TroopType[] frontRow)
         {
             var c = new Combatant
             {
                 Id = id, DisplayName = id, Faction = f, Troop = frontRow.Length > 0 ? frontRow[0] : TroopType.ThuongBinh,
-                Stats = new GeneralStats(400, 250, 400, 230, 60, 0.0), MaxTroops = 0, Rows = 1, Skill2 = skill2,
+                Stats = new GeneralStats(400, 250, 400, 230, 60, 0.0), MaxTroops = 0, Rows = 1, MainTactic = mainTactic,
             };
             var row = new Row(); foreach (var t in frontRow) row.Groups.Add(new Group { Troop = t, MaxSoldiers = 40, Soldiers = 40 });
             c.Formation.Add(row); c.SyncTroops(); c.MaxTroops = c.Troops;
@@ -50,7 +50,7 @@ namespace Ctxd.Tests
         {
             var session = new BattleSession(Setup());
             session.Begin();
-            session.TestApi(TestApiKind.UseSkill, Faction.Offense);   // offense casts its rule Skill2 (no morale/turn dependency)
+            session.TestApi(TestApiKind.UseSkill, Faction.Offense);   // offense casts its rule MainTactic (no morale/turn dependency)
 
             var snap = session.Snapshot();
             var chienXa = snap.Defense.Queue

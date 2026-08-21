@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
@@ -27,7 +27,7 @@ namespace Ctxd.EditorTools
         const float OSoTrongBang = 70f;
 
         /// <summary>Số tầng lồng tối đa còn vẽ ra ô nhập. File cấu hình của dự án sâu nhất khoảng 4
-        /// tầng (tướng → Skill2 → Program → bước), nên 8 là rộng rãi — nhưng một file lồng vào nhau
+        /// tầng (tướng → MainTactic → Program → bước), nên 8 là rộng rãi — nhưng một file lồng vào nhau
         /// vô hạn thì KHÔNG được phép làm treo cửa sổ Editor.</summary>
         const int SauToiDa = 8;
 
@@ -139,7 +139,7 @@ namespace Ctxd.EditorTools
             => Draw(f, obj, art, f == null ? "" : f.Name, 0);
 
         /// <summary><paramref name="duong"/> là khoá nhận dạng ô này trong cây (vd
-        /// <c>"Skill2.Program[0].Scope"</c>) — dùng để nhớ khối nào đang mở. Phải DUY NHẤT, nếu
+        /// <c>"MainTactic.Program[0].Scope"</c>) — dùng để nhớ khối nào đang mở. Phải DUY NHẤT, nếu
         /// không thì mở một khối là mấy khối khác cùng mở theo.</summary>
         public static bool Draw(FieldSpec f, JObject obj, ArtCatalog art, string duong, int sau)
         {
@@ -303,7 +303,7 @@ namespace Ctxd.EditorTools
         // ── Danh sách giá trị đơn ────────────────────────────────────────────────
 
         /// <summary>
-        /// Danh sách giá trị đơn (<c>TroopFilter</c>, <c>RowShapes</c>…). Có
+        /// Danh sách giá trị đơn (<c>TroopFilter</c>, <c>FavouredTroops</c>…). Có
         /// <see cref="FieldSpec.Allowed"/> thì mỗi dòng là một ô chọn.
         /// <para>Đỡ luôn ca LỒNG HAI TẦNG: <c>general.Formation</c> là bảng hàng × nhóm, khai trong
         /// bảng mô tả vẫn là một <c>List</c>. Bộ soát lỗi cũng mở thêm một lớp mảng đúng như vậy —
@@ -573,8 +573,9 @@ namespace Ctxd.EditorTools
 
             if (cua == null)
             {
+                var nhanF = Nhan(f);
                 EditorGUILayout.BeginHorizontal();
-                EditorGUILayout.LabelField(Nhan(f), GUILayout.Width(EditorGUIUtility.labelWidth));
+                EditorGUILayout.LabelField(nhanF, GUILayout.Width(RongNhan(nhanF)));
                 GUILayout.Label("chưa khai", KieuNhat, GUILayout.Width(70f));
                 if (GUILayout.Button(new GUIContent("+ Khai " + con.Name,
                         "Tạo một " + con.Name + " rỗng ở đây rồi điền vào."), GUILayout.Width(160f)))
@@ -746,7 +747,25 @@ namespace Ctxd.EditorTools
         {
             EditorGUILayout.BeginHorizontal();
             bool mo = DangMo(duong);
-            bool moMoi = EditorGUILayout.Foldout(mo, nhan, true);
+
+            // Ô GẬP PHẢI TỰ ĐO LẤY CHỖ CHO CHỮ CỦA NÓ.
+            //
+            //  `EditorGUILayout.Foldout` không nhận bề rộng, mà cùng hàng này có `FlexibleSpace` —
+            //  hệ số co giãn 10000 so với 1 của ô gập, nên phần dư bị nuốt sạch và ô gập chỉ được
+            //  cấp đúng phần TỐI THIỂU: `EditorGUIUtility.fieldWidth`, 50px. Bình thường thiếu chỗ
+            //  thì chữ bị cắt cụt — thấy ngay mà sửa. Nhưng `EditorStyles.foldout` vẽ TRÀN
+            //  (clipping = Overflow): nhãn dài hơn 50px lặng lẽ bò ra ngoài ô của mình và ĐÈ LÊN
+            //  chữ tóm tắt vẽ ngay sau đó. Đo thật: "MainTactic" 44px nên không sao, còn "TerrainBonus"
+            //  88px, "CounterVsTroop" 105px thì nhoè thành một đống. Lỗi này sống lâu vì trông
+            //  giống hỏng phông chữ hơn là hỏng bố cục.
+            //
+            //  `GUILayout.Toggle` với ĐÚNG cái style ấy vẽ y hệt (mũi tên ▶/▼, bấm cả vào chữ cũng
+            //  gập) mà NHẬN được bề rộng. Đổi lại phải tự thụt lề và tự giữ chiều cao dòng, vì đó
+            //  là hai việc `Foldout` vốn làm hộ.
+            GUILayout.Space(EditorGUI.indentLevel * 15f);
+            bool moMoi = GUILayout.Toggle(mo, nhan, EditorStyles.foldout,
+                                          GUILayout.Width(EditorStyles.foldout.CalcSize(nhan).x + 2f),
+                                          GUILayout.Height(EditorGUIUtility.singleLineHeight));
             if (moMoi != mo) DatMo(duong, moMoi);      // chỉ đổi trạng thái THẬT; phần vẽ theo bản chốt
 
             if (!string.IsNullOrEmpty(tomTat))
@@ -788,6 +807,16 @@ namespace Ctxd.EditorTools
         /// <summary>Nhãn + chú giải, lấy NGUYÊN từ bảng mô tả.</summary>
         static GUIContent Nhan(FieldSpec f)
             => new GUIContent(FieldEditModel.Nhan(f), FieldEditModel.ChuGiai(f));
+
+        /// <summary>Bề rộng dành cho một nhãn đứng CẠNH thứ khác trong cùng hàng ngang: bằng cột nhãn
+        /// quen thuộc, nhưng không bao giờ hẹp hơn chính chữ của nó.
+        /// <para>Khác ô gập (style của nó vẽ TRÀN nên đè lên hàng xóm), <c>EditorStyles.label</c> vẽ
+        /// CẮT — nhãn hẹp hơn chữ thì mất đuôi trong im lặng, kiểu "Hoàng Nguyệt Anh · huang". Tên
+        /// trường dài nhất hiện nay ("LastRowMiddleVisualId") đo được 133px, vừa lọt cột 150px —
+        /// tức chỗ này đang đúng NHỜ MAY, thêm một trường tên dài hơn là cụt. Đo rồi mới cấp thì
+        /// không còn phụ thuộc vào may nữa.</para></summary>
+        static float RongNhan(GUIContent nhan)
+            => Mathf.Max(EditorGUIUtility.labelWidth, EditorStyles.label.CalcSize(nhan).x + 4f);
 
         static string GiaTriDauTien(FieldSpec f, ArtCatalog art)
         {

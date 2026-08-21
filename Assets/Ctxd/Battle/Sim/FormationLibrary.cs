@@ -54,7 +54,7 @@ namespace Ctxd.Battle.Sim
         public readonly List<FormationCell> Cells = new List<FormationCell>();
     }
 
-    /// <summary>Tra đội hình theo Id. Thư viện rỗng = mọi tướng đi đường cũ (Rows/Formation/RowShape).</summary>
+    /// <summary>Tra đội hình theo Id. Thư viện rỗng = mọi tướng đi đường cũ (Rows/Formation khai tay).</summary>
     public sealed class FormationLibrary
     {
         private readonly Dictionary<string, FormationSpec> _byId =

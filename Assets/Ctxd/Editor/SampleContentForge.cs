@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -170,7 +170,7 @@ namespace Ctxd.EditorTools
                 g.troopType = troops.TryGetValue(d.troop, out var tt) ? tt : null;
                 g.stats = new GeneralStats(d.na, d.nd, d.ta, d.td, d.st, d.res);
                 g.troopCapacity = d.hp;
-                g.skill2 = tactics.TryGetValue(d.skill, out var sk) ? sk : null;
+                g.mainTactic = tactics.TryGetValue(d.skill, out var sk) ? sk : null;
                 g.canAwaken = d.awk; g.startAwakened = d.awk; g.fiveStar = d.five; g.rows = 4;
                 g.defaultFormation = formations.Count > 0 ? formations[pi % formations.Count] : null;
                 if (portraits.Length > 0) g.portrait = portraits[pi % portraits.Length];

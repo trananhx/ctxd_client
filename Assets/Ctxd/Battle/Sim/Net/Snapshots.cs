@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Newtonsoft.Json;
 
 namespace Ctxd.Battle.Sim.Net
@@ -29,8 +29,8 @@ namespace Ctxd.Battle.Sim.Net
     /// <summary>One row of groups (engages as a unit; front living row fights first).</summary>
     public sealed class RowSnapshot
     {
-        public RowShape Shape;
-        /// <summary>true = hàng dựng từ thư viện đội hình → client đặt quân theo Ox/Oy, bỏ qua Shape.</summary>
+        /// <summary>true = hàng dựng từ thư viện đội hình → client đặt quân theo Ox/Oy.
+        /// (Enum RowShape cũ đã bỏ 2026-08-20 — hình dáng chỉ còn đi theo toạ độ ô.)</summary>
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Free;
         public List<GroupSnapshot> Groups = new List<GroupSnapshot>();
     }
@@ -43,14 +43,14 @@ namespace Ctxd.Battle.Sim.Net
         public int MaxTroops, Troops, Morale;
         public int MoraleFull;                    // ngưỡng nộ đầy (tunable) → HUD vẽ thanh nộ đúng tỉ lệ
         public bool Awakened, FiveStar, Alive;
-        public bool CanCast;                      // RE: đủ nộ + có skill2 + không hỗn loạn + không bị vây → bật nút thả 战法
+        public bool CanCast;                      // RE: đủ nộ + có mainTactic + không hỗn loạn + không bị vây → bật nút thả 战法
         public bool IsPhantom;                    // [2D] đơn vị ảo ảnh
         public PhantomKind Phantom;               // [2D] loại giao chiến/ảo ảnh
         public int XianzhengStars;                // [2D] số sao Hãm Trận
         public int Rows;                          // configured row count
         public int EngageRows;                    // [G1] số hàng trước diễn animation đánh (0 = 1)
         public string FormationId;
-        public string Skill1Id, Skill1Name, Skill2Id, Skill2Name;
+        public string MainTacticId, MainTacticName;
         public List<RowSnapshot> Formation;       // server-authoritative rows of groups (client renders these)
     }
 
@@ -129,8 +129,7 @@ namespace Ctxd.Battle.Sim.Net
             CanCast = c.UseAble(moraleFull) && !surrounded,
             IsPhantom = c.IsPhantom, Phantom = c.Phantom, XianzhengStars = c.XianzhengStars,
             FormationId = c.FormationId,
-            Skill1Id = c.Skill1?.Id, Skill1Name = c.Skill1?.DisplayName,
-            Skill2Id = c.Skill2?.Id, Skill2Name = c.Skill2?.DisplayName,
+            MainTacticId = c.MainTactic?.Id, MainTacticName = c.MainTactic?.DisplayName,
             Formation = RowsFrom(c.Formation),
         };
 
@@ -140,7 +139,7 @@ namespace Ctxd.Battle.Sim.Net
             if (rows == null) return list;
             foreach (var r in rows)
             {
-                var rs = new RowSnapshot { Shape = r.Shape, Free = r.Free };
+                var rs = new RowSnapshot { Free = r.Free };
                 foreach (var g in r.Groups)
                     rs.Groups.Add(new GroupSnapshot
                     {

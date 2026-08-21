@@ -1,4 +1,4 @@
-// THUẦN C# — không `UnityEngine`, không `UnityEditor`, không `#if`. Phần gom danh sách nằm ở đây
+﻿// THUẦN C# — không `UnityEngine`, không `UnityEditor`, không `#if`. Phần gom danh sách nằm ở đây
 // (chứ không trong `OnGUI`) vì đúng một lý do: `dotnet test` phải khoá được nó. Một ô "chọn từ danh
 // sách" mà danh sách gom sai thì người dùng KHÔNG hề biết — họ chỉ thấy cái tên mình cần không có
 // trong danh sách, rồi gõ tay ra một giá trị khác.
@@ -142,7 +142,7 @@ namespace Ctxd.Config
                     ThemId(MangGoc[i][1], IdTrongMang(goc, MangGoc[i][0]));
 
                 // Tướng và chiến pháp còn khai LỒNG ở khắp nơi: tướng trong Offense/Defense/
-                // *Reserve/Deputy của file kịch bản, chiến pháp trong Skill1/Skill2/Skill2Variants
+                // *Reserve/Deputy của file kịch bản, chiến pháp trong MainTactic/TacticVariants
                 // của từng tướng. Phải quét cả cây, và quét theo bảng mô tả chứ không khai lại tên.
                 var nhat = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
                 Quet(goc, tenO, nhat, 0);
@@ -210,7 +210,7 @@ namespace Ctxd.Config
             for (int i = 0; i < arr.Count; i++) Quet(arr[i], tenO, ra, sau + 1);
         }
 
-        /// <summary>Ô lồng có thể là MỘT đối tượng (Skill2, Deputy) hoặc một DÃY (Skill2Variants,
+        /// <summary>Ô lồng có thể là MỘT đối tượng (MainTactic, Deputy) hoặc một DÃY (TacticVariants,
         /// Offense). Loại nào không có Id (bước rule chẳng hạn) thì tự khắc không nhặt được gì.</summary>
         static void NhatId(JToken v, string loai, Dictionary<string, List<string>> ra)
         {

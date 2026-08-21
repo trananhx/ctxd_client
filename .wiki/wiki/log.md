@@ -2,7 +2,7 @@
 title: Log
 category: log
 created: 2026-06-27
-updated: 2026-07-27
+updated: 2026-08-21
 ---
 
 # ctxd_client — Log
@@ -306,3 +306,25 @@ Chronological record of all wiki operations.
 - **Verify**: dotnet **141/141**; playtest MCP console 0 lỗi; end-to-end thật (TEST-API UseSkill/ATT) — Quan Vũ giác tỉnh ra nền sét + chân dung + thư pháp "Võ Thần phụ thể".
 - Pages created: [[technical/skill-cutscene-2026-08-16]]
 - Pages updated: [[technical/ui-reskin-2026-08-05]], [[index]], [[log]]
+
+## [2026-08-20] migrate | Hình dáng đội hình — một nguồn sự thật từ server (bỏ enum RowShape)
+- **Khởi nguồn**: chủ dự án soi Inspector `ServerBattleDirector` hỏi "config lắm thế" → lộ ra độ cong cánh cung có 2 nguồn sự thật (bowDepth/wingOffset client vs EX/EY bake trong formations.json). Chủ dự án chốt: "chỉ muốn 1 nguồn sự thật trả từ server về", chọn phương án XOÁ TRẮNG đường cũ.
+- **Bằng chứng trước khi xoá**: test tương đương throwaway so đường enum vs thư viện trên cùng tướng (guanyu 4×3, Hoàng Trung 3×3, Trương Phi tách cánh) — cùng hàng/nhóm/quân/binh chủng, toạ độ khớp hằng số cũ (0.55/2.4/0.8). Pass 3/3 rồi mới migrate.
+- **Data**: formations.json += `canhcung3` (3×3) + `tachcanh` (3/3/2Neo trái/2Neo phải); 4 stage + Trương Phi (roster) → `FormationId`.
+- **Xoá enum khỏi**: Formation.cs (enum + style + Row.Shape), Snapshots.cs (RowSnapshot.Shape), ScenarioLoader (2 property bẫy private+[JsonProperty] → cảnh báo data cũ), BattleSideField (nhánh uốn cung/neo cánh + hệ arcMode), Director (bowDepth/wingOffset), SchemaGeneral (2 FieldSpec), ConfigValidator (rule mới "ĐÃ BỎ").
+- **Fix kèm**: `ClonePhantom` deep-copy cấu trúc hàng/ô thay vì Uniform() — ảo ảnh của tướng thư viện không còn mất hình.
+- **Verify**: dotnet 728/728 + selftest OK + validate SẠCH; gendocs tái sinh config-reference.md; Unity compile 0 lỗi (bắt được 1 chỗ sót ở BattleSideField slot-map trước khi xong).
+- Pages created: [[decisions/formation-shape-single-source-2026-08-20]]
+- Pages updated: [[technical/battle-fx-system]] (G2 superseded), [[systems/battle-system]] (chú thích mã hoá X/Y ↔ EX/EY), [[log]]
+
+## [2026-08-21] migrate | Một ô chiến pháp duy nhất — bỏ Skill1, Skill2 → MainTactic
+- **Khởi nguồn**: chủ dự án soi form tướng trong Bàn Công Cụ, hỏi "nếu Skill1 không bao giờ được dùng thì bỏ nó đi" và "config quá nhiều, loạn hết". Điều tra trước khi làm cho thấy giả thiết ấy ĐÚNG một nửa.
+- **Điều tra**: `Skill1` không phải dead field hoàn toàn — nó sống ở 3 chỗ (`RegisterTactic` cho chuỗi nextTacticId, fallback trong `BattleSession.UseSkill`, hai field `Skill1Id/Name` trong gói tin). Nhưng quét dữ liệu: KHÔNG `NextTacticId` nào trỏ vào chiêu của Skill1 (chuỗi duy nhất `wushen_followup` nằm trọn trong `Skill2Variants`), còn fallback kia mâu thuẫn với `CanCast` nên không tới được qua giao diện.
+- **Con bọ tìm được dọc đường**: **5 bản ghi chỉ khai Skill1 nên cả trận chỉ đánh thường** — zhangbao, zhangliang (stage_khanhvang), dianwei (scenario + stage_xichbich), huangzhong (scenario). `ConfigValidator` không có một dòng nào kiểm cặp Skill1/Skill2. Chú giải của chính trường Skill1 còn chỉ sai nạn nhân.
+- **Đổi tên** (57 file): `Skill2` → `MainTactic`, `Skill2Variants` → `TacticVariants` ở DTO, sim, server, gói tin, ScriptableObject, schema, 7 file dữ liệu, docs, wiki. `Skill1` bỏ hẳn.
+- **Chuyển nội dung**: 5 bản ghi trên được nâng chiêu lên ô chính → **4 tướng địch bắt đầu tung chiêu thật**; roster.json › huangzhong có cả hai nên `volley` bị bỏ (không chuỗi nào trỏ tới).
+- **Chặn tái phát**: luật soát lỗi gọi đích danh tên cũ ở mức Error kèm tên mới — và THAY câu "khoá lạ" chung chung chứ không thêm câu thứ hai. `[FormerlySerializedAs("skill2")]` giữ tham chiếu cho 6 file .asset (đã verify cả 6 còn nguyên chiến pháp).
+- **Verify**: dotnet **732/732** (mốc trước khi sửa: 728/728); validate SẠCH; gendocs tái sinh config-reference.md; Unity compile 0 lỗi 0 cảnh báo. Test mới `Chien_Phap_Khai_Trong_File_Phai_Toi_Duoc_Tuong_Ma_Tung` đã được **thử phá** (bỏ dòng gán `MainTactic` trong `ToCombatant`) để chắc nó biết đỏ.
+- **CHƯA làm**: đánh thử tay màn Khăn Vàng / Xích Bích sau khi địch mạnh lên — test không phủ được chuyện cân bằng. Còn 6 tướng chưa bao giờ có chiến pháp, cần chủ dự án xác nhận cố ý.
+- Pages created: [[decisions/main-tactic-single-slot-2026-08-21]]
+- Pages updated: [[open-questions]] (đóng q-20260630-01 mục 1), [[systems/unit-entity-model]], [[systems/tactics-and-rage]], [[technical/ctxd-architecture]], [[technical/game-flow-navigation]], [[technical/single-figure-unit]], [[index]], [[log]]

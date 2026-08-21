@@ -1,4 +1,5 @@
-using UnityEngine;
+﻿using UnityEngine;
+using UnityEngine.Serialization;
 using Ctxd.Battle.Sim;
 
 namespace Ctxd.Data
@@ -19,8 +20,12 @@ namespace Ctxd.Data
         [Range(4, 6)] public int rows = 4;
 
         [Header("Tactics")]
-        public TacticDefinition skill1;
-        public TacticDefinition skill2;
+        /// <summary>Chiến pháp CHÍNH. Bỏ trống = tướng chỉ đánh thường cả trận.
+        /// <para><c>FormerlySerializedAs</c> KHÔNG được bỏ đi: sáu file .asset trong Sample/Generals
+        /// vẫn đang ghi tên cũ "skill2" trên đĩa. Đổi tên field mà thiếu nó thì Unity không báo lỗi
+        /// gì cả — nó chỉ lặng lẽ nạp null, và sáu tướng mẫu mất sạch chiến pháp.</para></summary>
+        [FormerlySerializedAs("skill2")]
+        public TacticDefinition mainTactic;
 
         [Header("Flags")]
         public bool canAwaken;
@@ -52,9 +57,8 @@ namespace Ctxd.Data
                 Stats = s,
                 MaxTroops = Mathf.Max(1, troopCapacity),
                 Troops = Mathf.Max(1, troopCapacity),
-                Skill1 = skill1 != null ? skill1.ToSpec() : null,
-                Skill2 = skill2 != null ? skill2.ToSpec() : null,
-                Awakened = startAwakened || (canAwaken && skill2 != null && skill2.isAwakening),
+                MainTactic = mainTactic != null ? mainTactic.ToSpec() : null,
+                Awakened = startAwakened || (canAwaken && mainTactic != null && mainTactic.isAwakening),
                 FiveStar = fiveStar,
                 Rows = rows,
                 FormationId = defaultFormation != null ? defaultFormation.Id : null,

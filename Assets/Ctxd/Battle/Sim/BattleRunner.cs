@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 namespace Ctxd.Battle.Sim
 {
@@ -50,8 +50,8 @@ namespace Ctxd.Battle.Sim
                     c.Formation.AddRange(FormationBuilder.Uniform(c.Rows, _cfg.GroupsPerRow, c.Troop, c.MaxTroops, c.Style));
                 c.SyncTroops();
                 side.Queue.Add(c);
-                RegisterTactic(c.Skill1); RegisterTactic(c.Skill2);   // [2A] cho chuỗi nextTacticId
-                if (c.Skill2Variants != null) foreach (var v in c.Skill2Variants) RegisterTactic(v);   // [2C]
+                RegisterTactic(c.MainTactic);   // [2A] cho chuỗi nextTacticId
+                if (c.TacticVariants != null) foreach (var v in c.TacticVariants) RegisterTactic(v);   // [2C]
             }
             return side;
         }
@@ -135,7 +135,7 @@ namespace Ctxd.Battle.Sim
         private void PerformAction(Combatant actor, Combatant target, TurnInput input, double stanceMult, int beHold, List<BattleEvent> ev)
         {
             if (!actor.Alive || !target.Alive) return;
-            // RE: nộ cast THỦ CÔNG — chỉ thả khi useAble (đủ nộ + có skill2 + không hỗn loạn) VÀ người chơi bấm (input.Cast).
+            // RE: nộ cast THỦ CÔNG — chỉ thả khi useAble (đủ nộ + có mainTactic + không hỗn loạn) VÀ người chơi bấm (input.Cast).
             bool useAble = actor.UseAble(_cfg.MoraleFull) && !(_cfg.SurroundBlocksCast && State.Side(actor.Faction).Surrounded);   // [2D] bị vây → cấm cast
             if (useAble && input.Cast)
             {
@@ -146,7 +146,7 @@ namespace Ctxd.Battle.Sim
                         Text = $"Chiến pháp của {actor.DisplayName} bị hoá giải" });
                     if (beHold >= 2)   // phản chiến (2/3): chiến pháp bị bật NGƯỢC lên chính actor (không đánh thường)
                     {
-                        int refl = System.Math.Max(1, (int)System.Math.Round(actor.Stats.TacticAtk * (actor.Skill2 != null ? actor.Skill2.Power : 1.0) * 0.5));
+                        int refl = System.Math.Max(1, (int)System.Math.Round(actor.Stats.TacticAtk * (actor.MainTactic != null ? actor.MainTactic.Power : 1.0) * 0.5));
                         CombatOps.ApplyDamageToFront(actor, refl, State.Round, ev);
                         ev.Add(CombatOps.DamageEvent(State.Round, target, actor, refl, false, TacticEffectKind.Damage));
                     }
@@ -155,7 +155,7 @@ namespace Ctxd.Battle.Sim
                     return;
                 }
                 bool awakened = input.Awaken && actor.Awakened;
-                var variant = actor.Skill2ForTerrain(State.Terrain);   // [2C] biến thể khớp địa hình (fallback Skill2)
+                var variant = actor.MainTacticForTerrain(State.Terrain);   // [2C] biến thể khớp địa hình (fallback MainTactic)
                 bool luanwu = actor.LuanwuTurns > 0;
                 CastTacticChain(actor, target, variant, stanceMult, awakened, luanwu, ev);
                 actor.Morale = _cfg.MoraleAfterTacticReset;
@@ -330,9 +330,9 @@ namespace Ctxd.Battle.Sim
         // [2C] report27 stub: chào bảng biến thể chiến pháp theo địa hình cho tướng active — CHỈ khi tướng CÓ biến thể (0 drift).
         private void EmitVariantOffer(List<BattleEvent> ev, Faction side, Combatant c)
         {
-            if (c == null || c.Skill2 == null || c.Skill2Variants == null || c.Skill2Variants.Count == 0) return;
-            var opts = new List<TacticSpec> { c.Skill2 };
-            foreach (var v in c.Skill2Variants) { if (opts.Count >= 3) break; if (v != null) opts.Add(v); }
+            if (c == null || c.MainTactic == null || c.TacticVariants == null || c.TacticVariants.Count == 0) return;
+            var opts = new List<TacticSpec> { c.MainTactic };
+            foreach (var v in c.TacticVariants) { if (opts.Count >= 3) break; if (v != null) opts.Add(v); }
             int recommend = -1;
             for (int i = 0; i < opts.Count; i++)
                 if (opts[i].TerrainTag.HasValue && opts[i].TerrainTag.Value == State.Terrain) { recommend = i + 1; break; }

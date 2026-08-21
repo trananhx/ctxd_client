@@ -1,4 +1,4 @@
-using Ctxd.Battle.Sim;
+﻿using Ctxd.Battle.Sim;
 
 namespace Ctxd.Config
 {
@@ -34,7 +34,7 @@ namespace Ctxd.Config
         internal static void Register()
         {
             // ── CHIẾN PHÁP ────────────────────────────────────────────────────────────
-            var t = new TypeSpec { Id = "tactic", Name = "Chiến pháp", Owner = "roster.json / stage_*.json → Skill1, Skill2" };
+            var t = new TypeSpec { Id = "tactic", Name = "Chiến pháp", Owner = "roster.json / stage_*.json → MainTactic" };
             t.Add(new FieldSpec { Name = "Id", Kind = FieldKind.Text, Required = true,
                 Desc = "Khoá duy nhất của chiến pháp, vd \"wushen\". Chiến pháp khác nối chuỗi tới nó bằng đúng " +
                        "chuỗi này ở trường NextTacticId." });
@@ -88,7 +88,7 @@ namespace Ctxd.Config
                        "đòn hay thêm lượt — nó nhân SÁT THƯƠNG CHIẾN PHÁP lên 1.6 lần trong thời gian còn hiệu lực." });
             t.Add(new FieldSpec { Name = "TerrainTag", Kind = FieldKind.Enum, Allowed = SchemaStage.Terrains,
                 EnumType = typeof(Terrain), Default = "không gắn",
-                Desc = "Gắn chiến pháp này với MỘT địa hình, dùng cho các biến thể trong Skill2Variants của tướng. " +
+                Desc = "Gắn chiến pháp này với MỘT địa hình, dùng cho các biến thể trong TacticVariants của tướng. " +
                        "Đánh đúng địa hình đó thì đòn được nhân thêm theo JiachengMult. Bỏ trống = không gắn địa hình " +
                        "nào, và JiachengMult trở nên vô nghĩa." });
             t.Add(new FieldSpec { Name = "JiachengMult", Kind = FieldKind.Number, Default = "1.0",

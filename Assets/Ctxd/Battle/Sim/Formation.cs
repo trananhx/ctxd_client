@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace Ctxd.Battle.Sim
 {
-    /// <summary>Visual/tactical shape of a troop row (set by formation/situation). The sim treats it as a hint.
-    /// APPEND-ONLY (wire enum = int): CanhTrai/CanhPhai = hàng đứng làm CÁNH trái/phải bên hông đội chính, luôn giao tranh.</summary>
-    public enum RowShape { HangNgang, CanhCung, CanhTrai, CanhPhai }
-
     /// <summary>
     /// A cluster of soldiers of one troop type. <see cref="Soldiers"/> act as HP; <see cref="SpriteCols"/>×<see cref="SpriteRows"/>
     /// is the SYMBOLIC on-field sprite count (a 6-sprite group can represent hundreds of troops).
@@ -49,13 +45,6 @@ namespace Ctxd.Battle.Sim
         public string LastRowMiddleVisualId;  // art "B" cho hình đó; null → giữ art của nhóm
         public float LastRowMiddleScale;      // 0 → FormationBuilder.DefaultLastRowMiddleScale (1.3)
 
-        // ── [G2] Dáng hàng (thế trận cánh cung). Client chỉ UỐN hàng ĐANG giao tranh (rowSlot 0) —
-        // ngữ nghĩa "engagedShape": hàng sau thẳng, tiến lên hàng đầu mới cong. Nằm trên style để sống qua 6 đường rebuild.
-        public RowShape RowShape = RowShape.HangNgang;
-        /// <summary>Dáng RIÊNG từng hàng (theo index hàng ĐÃ dựng); null = dùng RowShape chung. Cho phép
-        /// đội hình hỗn hợp: hàng chính thẳng + 2 hàng CÁNH trái/phải (Trương Phi).</summary>
-        public RowShape[] RowShapes;
-
         // ── [F] Đổi hình khi TỔN THƯƠNG (gãy giáp): nhóm dưới LowHpPct máu → server đổi VisualId,
         // client SwapVisual dựng lại tại chỗ. Server-authoritative — client chỉ nghe snapshot.
         public string LowHpVisualId;          // null = tắt
@@ -65,11 +54,9 @@ namespace Ctxd.Battle.Sim
     /// <summary>One row of groups. Rows engage SEQUENTIALLY: only the front living row fights; cleared → the next advances.</summary>
     public sealed class Row
     {
-        public RowShape Shape = RowShape.HangNgang;
-
-        /// <summary>true = hàng này dựng từ THƯ VIỆN (ô có toạ độ) → client đặt quân theo Ox/Oy,
-        /// bỏ qua hoàn toàn <see cref="Shape"/>. Cờ tường minh, KHÔNG suy ra bằng cách dò offset khác 0:
-        /// một ô đặt đúng gốc {X:0,Y:0} là hợp lệ (tướng một hình đơn) và sẽ bị nhận nhầm.</summary>
+        /// <summary>true = hàng này dựng từ THƯ VIỆN (ô có toạ độ) → client đặt quân theo Ox/Oy.
+        /// false = hàng lưới mặc định, client tự dàn ngang. Cờ tường minh, KHÔNG suy ra bằng cách dò
+        /// offset khác 0: một ô đặt đúng gốc {X:0,Y:0} là hợp lệ (tướng một hình đơn) và sẽ bị nhận nhầm.</summary>
         public bool Free;
 
         public readonly List<Group> Groups = new List<Group>();
@@ -120,13 +107,6 @@ namespace Ctxd.Battle.Sim
             {
                 if (rl == null) continue;
                 var row = new Row();
-                // [G2] dáng hàng: ưu tiên per-row (RowShapes[index hàng đã dựng]), rơi về RowShape chung
-                if (style != null)
-                {
-                    int shapeIdx = rows.Count;
-                    if (style.RowShapes != null && shapeIdx < style.RowShapes.Length) row.Shape = style.RowShapes[shapeIdx];
-                    else if (style.RowShape != RowShape.HangNgang) row.Shape = style.RowShape;
-                }
                 foreach (var t in rl)
                 {
                     int s = per + (remainder > 0 ? 1 : 0);

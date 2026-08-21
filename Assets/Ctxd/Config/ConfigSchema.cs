@@ -44,7 +44,7 @@ namespace Ctxd.Config
         public string RefTarget;
         /// <summary>
         /// Giá trị trong JSON là MỘT DÃY chứ không phải một đối tượng đơn. Chỉ có nghĩa với
-        /// <see cref="Kind"/> = Nested — để phân biệt "một đối tượng" (Skill1, Deputy) với
+        /// <see cref="Kind"/> = Nested — để phân biệt "một đối tượng" (MainTactic, Deputy) với
         /// "danh sách đối tượng" (Cells, Program, Offense), vốn trước đây trông y hệt nhau.
         /// </summary>
         public bool IsList;

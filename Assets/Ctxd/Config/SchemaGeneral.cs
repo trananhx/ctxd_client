@@ -1,4 +1,4 @@
-using Ctxd.Battle.Sim;
+﻿using Ctxd.Battle.Sim;
 
 namespace Ctxd.Config
 {
@@ -10,9 +10,6 @@ namespace Ctxd.Config
     /// </summary>
     internal static class SchemaGeneral
     {
-        /// <summary>4 dáng hàng của ĐƯỜNG CŨ (enum RowShape). Thư viện đội hình đã thay thế.</summary>
-        internal static readonly string[] RowShapes = { "HangNgang", "CanhCung", "CanhTrai", "CanhPhai" };
-
         internal static void Register()
         {
             var g = new TypeSpec { Id = "general", Name = "Tướng", Owner = "roster.json / stage_*.json" };
@@ -76,33 +73,30 @@ namespace Ctxd.Config
                        "này làm lệch kết quả trận đấu, đừng bật chỉ vì muốn thẻ tướng trông oách. " +
                        "Ngoài ra nó cộng thẳng một cục lớn vào Lực chiến khoe trên thẻ." });
             g.Add(new FieldSpec { Name = "CanAwaken", Kind = FieldKind.Bool, Default = "false",
-                Desc = "Cho phép tướng THỨC TỈNH. Chỉ thật sự thức tỉnh khi chiến pháp Skill2 cũng được đánh dấu " +
+                Desc = "Cho phép tướng THỨC TỈNH. Chỉ thật sự thức tỉnh khi chiến pháp MainTactic cũng được đánh dấu " +
                        "là chiến pháp thức tỉnh (IsAwakening) — bật mình trường này không đủ." });
             g.Add(new FieldSpec { Name = "StartAwakened", Kind = FieldKind.Bool, Default = "false",
-                Desc = "Cho tướng quyền dùng đòn thức tỉnh ngay từ đầu trận, khỏi cần Skill2 mang cờ IsAwakening. " +
+                Desc = "Cho tướng quyền dùng đòn thức tỉnh ngay từ đầu trận, khỏi cần MainTactic mang cờ IsAwakening. " +
                        "Đây chỉ là QUYỀN, không phải đòn tự nổ: muốn ra đòn thức tỉnh vẫn phải đủ nộ và vẫn phải " +
                        "bấm nút thi triển như thường." });
 
             // ── Chiến pháp ───────────────────────────────────────────────────────────
-            g.Add(new FieldSpec { Name = "Skill1", Kind = FieldKind.Nested, RefTarget = "tactic", Default = "không có",
-                Desc = "Chiến pháp phụ — CẢNH BÁO: tướng KHÔNG BAO GIỜ tự thi triển chiến pháp ở ô này. Điều kiện " +
-                       "thả chiến pháp đòi có Skill2, nên tướng chỉ khai Skill1 thì cả trận chỉ biết đánh thường " +
-                       "(roster mặc định đang mắc đúng lỗi này ở tướng \"huangzhong\"). Ô này chỉ dùng để: làm mắt " +
-                       "xích cho chiến pháp khác nối chuỗi tới bằng NextTacticId, hiện tên dự phòng trên thẻ tướng " +
-                       "khi không có Skill2, và cho nút thử tay khi soát lỗi. " +
-                       "MUỐN TƯỚNG BIẾT DÙNG CHIÊU THÌ KHAI VÀO Skill2." });
-            g.Add(new FieldSpec { Name = "Skill2", Kind = FieldKind.Nested, RefTarget = "tactic", Default = "không có",
-                Desc = "Chiến pháp CHÍNH — và là ô DUY NHẤT tướng thật sự thi triển được. Bỏ trống thì tướng vĩnh " +
-                       "viễn chỉ đánh thường, dù sĩ khí có đầy tới đâu và dù đã khai Skill1. " +
-                       "Đây cũng là ô mang cờ thức tỉnh, và là tên chiến pháp khoe trên thẻ tướng." });
+            // (Skill1/Skill2 — hai ô chiến pháp đánh số — đã bỏ hẳn 2026-08-21. Ô số 1 chưa bao giờ được
+            //  tung ra, mà cái tên không nói điều đó, nên năm bản ghi khai nhầm vào đó và tướng đứng đấm
+            //  suốt trận. Giờ chỉ còn MỘT ô, tên nó tự nói nó là cái chính.)
+            g.Add(new FieldSpec { Name = "MainTactic", Kind = FieldKind.Nested, RefTarget = "tactic", Default = "không có",
+                Desc = "Chiến pháp CHÍNH — ô DUY NHẤT tướng thi triển được. BỎ TRỐNG THÌ TƯỚNG NÀY CẢ TRẬN CHỈ " +
+                       "ĐÁNH THƯỜNG, dù sĩ khí có đầy tới đâu; không có gì báo lúc đánh, nên hãy kiểm bằng nút " +
+                       "Soát lỗi. Đây cũng là ô mang cờ thức tỉnh, và là tên chiến pháp khoe trên thẻ tướng. " +
+                       "Muốn tướng đổi chiêu theo địa hình thì khai thêm TacticVariants." });
 
             // ── Đội hình: đường THƯ VIỆN (mới) và đường KHAI TAY (cũ) ────────────────
             g.Add(new FieldSpec { Name = "FormationId", Kind = FieldKind.Ref, RefTarget = "formation", Default = "không khai",
-                Desc = "Trỏ tới một đội hình trong thư viện formations.json. ĐÂY LÀ CÁCH XẾP QUÂN ĐƯỢC KHUYẾN NGHỊ. " +
-                       "Khai trường này thì thư viện THẮNG: nó quyết cả số hàng lẫn chỗ đứng, còn Formation / Rows / " +
-                       "RowShape / RowShapes khai tay đều bị bỏ qua. Trỏ vào một Id không có trong thư viện, hoặc vào " +
-                       "một đội hình rỗng ô, thì server cảnh báo rồi cho tướng rơi về đường cũ — và tướng KHÔNG ăn " +
-                       "hệ số thưởng của đội hình." });
+                Desc = "Trỏ tới một đội hình trong thư viện formations.json. ĐÂY LÀ ĐƯỜNG DUY NHẤT KHAI HÌNH DÁNG " +
+                       "đội hình (cong, tách cánh, neo...) — enum RowShape cũ đã bỏ hẳn. Khai trường này thì thư viện " +
+                       "THẮNG: nó quyết cả số hàng lẫn chỗ đứng, còn Formation / Rows khai tay đều bị bỏ qua. Trỏ vào " +
+                       "một Id không có trong thư viện, hoặc vào một đội hình rỗng ô, thì server cảnh báo rồi cho tướng " +
+                       "rơi về đường cũ — và tướng KHÔNG ăn hệ số thưởng của đội hình." });
             g.Add(new FieldSpec { Name = "Formation", Kind = FieldKind.List, Allowed = SchemaFormation.Troops,
                 EnumType = typeof(TroopType), Default = "không khai",
                 Desc = "ĐƯỜNG CŨ — bảng binh chủng theo từng hàng, vd [[\"KyBinh\",\"KyBinh\"],[\"CungBinh\"]] nghĩa là " +
@@ -137,17 +131,8 @@ namespace Ctxd.Config
             g.Add(new FieldSpec { Name = "EngageRows", Kind = FieldKind.Int, Default = "0 → 1",
                 Desc = "Số hàng ĐẦU được diễn hoạt cảnh đánh. Để 0 = chỉ hàng đầu vung tay. Đặt 2 cho cung binh " +
                        "để hàng thứ hai cũng bắn theo. Đây là hiệu ứng NHÌN, không thay đổi sát thương." });
-            g.Add(new FieldSpec { Name = "RowShape", Kind = FieldKind.Enum, Allowed = RowShapes,
-                EnumType = typeof(RowShape), Default = "HangNgang",
-                Desc = "ĐƯỜNG CŨ — dáng của hàng đang giao tranh: \"HangNgang\" dàn thẳng, \"CanhCung\" ưỡn giữa lên " +
-                       "thành cung, \"CanhTrai\"/\"CanhPhai\" neo thành cột bên hông. Hàng phía sau luôn thẳng, tiến " +
-                       "lên hàng đầu mới cong. Nay đã có thư viện đội hình (FormationId) thay thế và làm được nhiều " +
-                       "hơn hẳn; khai cả hai thì THƯ VIỆN THẮNG." });
-            g.Add(new FieldSpec { Name = "RowShapes", Kind = FieldKind.List, Allowed = RowShapes,
-                EnumType = typeof(RowShape), Default = "không khai",
-                Desc = "ĐƯỜNG CŨ — dáng RIÊNG cho từng hàng theo thứ tự, vd [\"HangNgang\",\"HangNgang\",\"CanhTrai\"," +
-                       "\"CanhPhai\"] cho hai hàng cuối tách ra làm cánh hai bên. Đè lên RowShape chung. " +
-                       "Cũng đã có thư viện đội hình (FormationId) thay thế; khai cả hai thì THƯ VIỆN THẮNG." });
+            // (RowShape/RowShapes — dáng hàng theo enum — đã bỏ hẳn 2026-08-20: hình dáng đội hình chỉ còn
+            // khai qua FormationId → thư viện formations.json. Validator bắt và cảnh báo data còn khai chúng.)
 
             // ── Gãy giáp: đổi hình khi tổn thương ────────────────────────────────────
             g.Add(new FieldSpec { Name = "LowHpVisualId", Kind = FieldKind.ArtId, Default = "không đổi hình",
@@ -186,10 +171,10 @@ namespace Ctxd.Config
                        "(xem trường Troop), không thay thế nó. CHỈ áp cho đòn ĐÁNH THƯỜNG — chiến pháp không được " +
                        "hưởng một chút nào. Nhớ \"ThuongBinh\" chứ không phải \"BoBinh\": gõ sai thì cặp đó bị bỏ " +
                        "qua kèm cảnh báo, tướng mất trắng phần khắc chế mà bạn tưởng đã cho nó." });
-            g.Add(new FieldSpec { Name = "Skill2Variants", Kind = FieldKind.Nested, RefTarget = "tactic", IsList = true,
+            g.Add(new FieldSpec { Name = "TacticVariants", Kind = FieldKind.Nested, RefTarget = "tactic", IsList = true,
                 Default = "không khai",
                 Desc = "Các BIẾN THỂ của chiến pháp chính theo địa hình. Mỗi biến thể là một chiến pháp đầy đủ, khai " +
-                       "y như Skill2, có thêm hai trường của bảng Chiến pháp: TerrainTag (gắn với địa hình nào) và " +
+                       "y như MainTactic, có thêm hai trường của bảng Chiến pháp: TerrainTag (gắn với địa hình nào) và " +
                        "JiachengMult (đánh ở địa hình đó thì mạnh thêm bao nhiêu). " +
                        "LÚC RA ĐÒN, GAME TỰ CHỌN biến thể khớp địa hình trận đấu — người chơi không được chọn. " +
                        "Có một bảng mời chọn hiện lên nhưng hiện mới là bản nháp: nó chỉ chào tối đa 3 mục (chiến " +

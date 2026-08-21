@@ -174,8 +174,9 @@ namespace Ctxd.Server
     }
 
     /// <summary>
-    /// Sinh 4 đội hình tái hiện đúng enum RowShape cũ. Công thức chép từ
-    /// Assets/Ctxd/Battle/BattleSideField.cs:190-202 — giữ ở MỘT chỗ để không chép tay ra JSON sai số.
+    /// Sinh 4 đội hình chuẩn (hàng ngang / cánh cung / cánh trái / cánh phải). Công thức gốc chép từ
+    /// nhánh render enum RowShape cũ của BattleSideField (enum đã bỏ 2026-08-20 — các preset này
+    /// chính là nguồn sự thật DUY NHẤT còn lại của mấy con số 0.55 / 2.4 / 0.8).
     /// </summary>
     public static class FormationPresets
     {

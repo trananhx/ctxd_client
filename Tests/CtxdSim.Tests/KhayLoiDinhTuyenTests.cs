@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using Xunit;
 using Ctxd.Config;
 
@@ -89,7 +89,7 @@ namespace Ctxd.Tests
         [InlineData("Generals[0].VisualId", "VisualId")]
         [InlineData("Stages[2](chibich)", "Stages")]
         [InlineData("Terrain", "Terrain")]
-        [InlineData("Skill2.Program[0].Scope", "Scope")]
+        [InlineData("MainTactic.Program[0].Scope", "Scope")]
         [InlineData("", "")]
         [InlineData(null, "")]
         public void Ten_Truong_Cuoi_Cat_Dung_Phan_Chi_So(string duong, string mong)
@@ -102,7 +102,7 @@ namespace Ctxd.Tests
 
         [Theory]
         [InlineData("tuong.Troop", "Generals[3].Troop")]
-        [InlineData("tuong.Skill2.Program[0].Scope", "Generals[3].Skill2.Program[0].Scope")]
+        [InlineData("tuong.MainTactic.Program[0].Scope", "Generals[3].MainTactic.Program[0].Scope")]
         [InlineData("the.Locked", "Stages[2](chibich).Locked")]
         [InlineData("kichban.Terrain", "Terrain")]
         [InlineData("kichban.Offense[0].Troop", "Offense[0].Troop")]
@@ -113,7 +113,7 @@ namespace Ctxd.Tests
         // Cùng tên trường nhưng KHÁC phe — tô nhầm là chỉ người ta sửa nhầm quân.
         [InlineData("kichban.Defense[0].Troop", "Offense[0].Troop")]
         // Trùng đuôi nhưng lệch một tầng.
-        [InlineData("tuong.Skill1.Power", "Generals[0].Skill2.Power")]
+        [InlineData("tuong.TacticVariants[0].Power", "Generals[0].MainTactic.Power")]
         [InlineData("tuong.Troop", "Generals[3].TroopCapacity")]
         // Mới là cái gốc, chưa trỏ tới ô nào.
         [InlineData("tuong", "Generals[3].Troop")]

@@ -1,8 +1,9 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using Ctxd.Battle.Sim;
 using Ctxd.Battle.Sim.Net;
+using Newtonsoft.Json;
 
 namespace Ctxd.Server
 {
@@ -126,13 +127,14 @@ namespace Ctxd.Server
         public int Rows = 4;
         public int Level = 100;   // cấp tướng (display only — the picker shows it)
         public bool FiveStar, CanAwaken, StartAwakened;
-        public TacticDto Skill1, Skill2;
+        public TacticDto MainTactic;
 
         /// <summary>Optional per-group troop-type layout (rows × groups). Absent → uniform Rows×GroupsPerRow of the general's Troop.</summary>
         public List<List<string>> Formation;
 
-        /// <summary>Trỏ tới một Id trong data/formations.json. Khai trường này thì Formation/Rows/RowShape
-        /// bị bỏ qua — thư viện quyết cả số hàng lẫn chỗ đứng.</summary>
+        /// <summary>Trỏ tới một Id trong data/formations.json. Khai trường này thì Formation/Rows
+        /// bị bỏ qua — thư viện quyết cả số hàng lẫn chỗ đứng. Đây là đường DUY NHẤT khai hình dáng
+        /// đội hình (enum RowShape cũ đã bỏ hẳn 2026-08-20).</summary>
         public string FormationId;
 
         // ── Cách VẼ đơn vị (không đụng tới cách nó đánh). Bỏ trống = lính thường. ────────────────────
@@ -145,12 +147,13 @@ namespace Ctxd.Server
         /// <summary>Chỉ định art cụ thể theo <c>UnitVisualDefinition.unitId</c> (vd "102"). Bỏ trống = art theo binh chủng.</summary>
         public string VisualId;
 
-        // ── [G2] Dáng hàng: "CanhCung" → hàng ĐANG giao tranh cong hình cánh cung (client uốn rowSlot 0). ──
-        /// <summary>"HangNgang" (mặc định) | "CanhCung". Hàng sau thẳng; tiến lên hàng đầu mới cong.</summary>
-        public string RowShape;
-        /// <summary>Dáng RIÊNG từng hàng theo index, vd ["HangNgang","HangNgang","CanhTrai","CanhPhai"] —
-        /// 2 hàng cuối đứng làm CÁNH 2 bên và luôn giao tranh. Đè RowShape chung.</summary>
-        public List<string> RowShapes;
+        // ── [ĐƯỜNG ĐÃ BỎ 2026-08-20] Dáng hàng enum đã bị thay hẳn bằng thư viện đội hình
+        // (FormationId → data/formations.json: "canhcung", "canhcung3", "tachcanh"...). Hai trường này
+        // CHỈ CÒN ĐỂ BẮT DATA CŨ: khai chúng là bị cảnh báo rồi bỏ qua (quân dàn ngang mặc định).
+        // PRIVATE + [JsonProperty] có chủ ý: Json.NET vẫn bind key cũ để mình còn cảnh báo được,
+        // nhưng bảng schema/Workbench (soi field PUBLIC) không chào trường chết cho người mới.
+        [JsonProperty] private string RowShape = null;
+        [JsonProperty] private List<string> RowShapes = null;
         /// <summary>[G1] Số hàng TRƯỚC được diễn animation đánh. 0 = mặc định 1 (chỉ hàng đầu). Vd 2 = cung binh hàng 2 cùng bắn.</summary>
         public int EngageRows;
 
@@ -171,8 +174,7 @@ namespace Ctxd.Server
         /// <summary>Gom các khoá VẼ thành style, hoặc null nếu không khai khoá nào (tướng cũ giữ nguyên hình).</summary>
         public GroupStyle ToStyle()
             => (GroupsPerRow > 0 || SpriteCols > 0 || SpriteRows > 0 || UnitScale > 0 || !string.IsNullOrEmpty(VisualId)
-                || LastRowMiddleSingle || !string.IsNullOrEmpty(RowShape) || (RowShapes != null && RowShapes.Count > 0)
-                || !string.IsNullOrEmpty(LowHpVisualId))
+                || LastRowMiddleSingle || !string.IsNullOrEmpty(LowHpVisualId))
                 ? new GroupStyle
                 {
                     GroupsPerRow = GroupsPerRow, SpriteCols = SpriteCols, SpriteRows = SpriteRows,
@@ -180,20 +182,9 @@ namespace Ctxd.Server
                     LastRowMiddleSingle = LastRowMiddleSingle,
                     LastRowMiddleVisualId = LastRowMiddleVisualId,
                     LastRowMiddleScale = (float)LastRowMiddleScale,
-                    RowShape = Enum.TryParse<RowShape>(RowShape, true, out var rs) ? rs : Battle.Sim.RowShape.HangNgang,
-                    RowShapes = ParseRowShapes(RowShapes),
                     LowHpVisualId = LowHpVisualId, LowHpPct = (float)LowHpPct,
                 }
                 : null;
-
-        private static RowShape[] ParseRowShapes(List<string> src)
-        {
-            if (src == null || src.Count == 0) return null;
-            var arr = new RowShape[src.Count];
-            for (int i = 0; i < src.Count; i++)
-                arr[i] = Enum.TryParse<RowShape>(src[i], true, out var v) ? v : Battle.Sim.RowShape.HangNgang;
-            return arr;
-        }
 
         /// <summary>Optional deputy general (phó tướng): takes ONE row of this general — own stats, HP = total/rows.</summary>
         public GeneralDto Deputy;
@@ -206,11 +197,15 @@ namespace Ctxd.Server
         public Dictionary<string, double> CounterVsTroop;
 
         /// <summary>[2C] Optional biến thể chiến pháp theo địa hình (mỗi cái có TerrainTag + JiachengMult).</summary>
-        public List<TacticDto> Skill2Variants;
+        public List<TacticDto> TacticVariants;
 
         public Combatant ToCombatant(Faction faction, string runtimeId, FormationLibrary lib = null)
         {
-            var skill2 = Skill2?.ToSpec();
+            if (!string.IsNullOrEmpty(RowShape) || (RowShapes != null && RowShapes.Count > 0))
+                Console.WriteLine($"[server] cảnh báo: tướng '{Id}' còn khai RowShape/RowShapes — đường này ĐÃ BỎ, " +
+                                  "bị bỏ qua (quân dàn hàng ngang). Dùng FormationId trỏ thư viện formations.json " +
+                                  "(vd \"canhcung\", \"canhcung3\", \"tachcanh\").");
+            var mainTactic = MainTactic?.ToSpec();
             var troop = Enum.TryParse<TroopType>(Troop, true, out var t) ? t : TroopType.ThuongBinh;
             int cap = Math.Max(1, TroopCapacity);
             var c = new Combatant
@@ -225,9 +220,8 @@ namespace Ctxd.Server
                 Troops = cap,
                 Rows = Rows,
                 FiveStar = FiveStar,
-                Skill1 = Skill1?.ToSpec(),
-                Skill2 = skill2,
-                Awakened = StartAwakened || (CanAwaken && skill2 != null && skill2.IsAwakening),
+                MainTactic = mainTactic,
+                Awakened = StartAwakened || (CanAwaken && mainTactic != null && mainTactic.IsAwakening),
                 Style = ToStyle(),
                 EngageRows = EngageRows,   // [G1]
             };
@@ -300,10 +294,10 @@ namespace Ctxd.Server
                     else Console.WriteLine($"[server] cảnh báo: CounterVsTroop của '{Id}' có binh chủng '{kv.Key}' không hợp lệ — bỏ qua.");
             }
 
-            if (Skill2Variants != null && Skill2Variants.Count > 0)
+            if (TacticVariants != null && TacticVariants.Count > 0)
             {
-                c.Skill2Variants = new List<TacticSpec>();
-                foreach (var sv in Skill2Variants) if (sv != null) c.Skill2Variants.Add(sv.ToSpec());
+                c.TacticVariants = new List<TacticSpec>();
+                foreach (var sv in TacticVariants) if (sv != null) c.TacticVariants.Add(sv.ToSpec());
             }
             return c;
         }
@@ -344,7 +338,7 @@ namespace Ctxd.Server
                 Power = Power(),
                 Level = Level,
                 Rows = Rows,
-                Skill2Name = Skill2?.Name ?? Skill1?.Name,
+                MainTacticName = MainTactic?.Name,
             };
     }
 
@@ -559,8 +553,8 @@ namespace Ctxd.Server
         private static ScenarioDto Default()
         {
             ScenarioDto s = new ScenarioDto();
-            s.Offense.Add(new GeneralDto { Id = "guanyu", DisplayName = "Quan Vũ", Troop = "KyBinh", TroopCapacity = 16043, FiveStar = true, CanAwaken = true, NormalAtk = 640, TacticAtk = 600, Skill2 = new TacticDto { Id = "wushen", Name = "Võ Thần Phụ Thể", Kind = "AoeDamage", RowsHit = 3, Power = 1.9, IsAwakening = true, FixedPower = 2.6 } });
-            s.Defense.Add(new GeneralDto { Id = "caocao", DisplayName = "Tào Tháo", Troop = "KyBinh", TroopCapacity = 13770, NormalAtk = 560, TacticAtk = 540, Skill2 = new TacticDto { Id = "rampage", Name = "Loạn Thế Gian Hùng", Kind = "Damage", RowsHit = 2, Power = 1.6 } });
+            s.Offense.Add(new GeneralDto { Id = "guanyu", DisplayName = "Quan Vũ", Troop = "KyBinh", TroopCapacity = 16043, FiveStar = true, CanAwaken = true, NormalAtk = 640, TacticAtk = 600, MainTactic = new TacticDto { Id = "wushen", Name = "Võ Thần Phụ Thể", Kind = "AoeDamage", RowsHit = 3, Power = 1.9, IsAwakening = true, FixedPower = 2.6 } });
+            s.Defense.Add(new GeneralDto { Id = "caocao", DisplayName = "Tào Tháo", Troop = "KyBinh", TroopCapacity = 13770, NormalAtk = 560, TacticAtk = 540, MainTactic = new TacticDto { Id = "rampage", Name = "Loạn Thế Gian Hùng", Kind = "Damage", RowsHit = 2, Power = 1.6 } });
             return s;
         }
 
@@ -569,10 +563,10 @@ namespace Ctxd.Server
             // Minimal safety-net roster (used only if data/roster.json is missing).
             return new List<GeneralDto>
             {
-                new GeneralDto { Id = "guanyu", DisplayName = "Quan Vũ", Troop = "KyBinh", Level = 220, TroopCapacity = 16043, FiveStar = true, CanAwaken = true, NormalAtk = 640, NormalDef = 320, TacticAtk = 600, TacticDef = 300, Strategy = 92, Skill2 = new TacticDto { Id = "wushen", Name = "Võ Thần Phụ Thể", Kind = "AoeDamage", RowsHit = 3, Power = 1.9, IsAwakening = true, FixedPower = 2.6 } },
-                new GeneralDto { Id = "zhaoyun", DisplayName = "Triệu Vân", Troop = "KyBinh", Level = 200, TroopCapacity = 11497, CanAwaken = true, NormalAtk = 610, NormalDef = 330, TacticAtk = 580, TacticDef = 300, Strategy = 85, Skill2 = new TacticDto { Id = "dragonspear", Name = "Long Thương Ngạo Thế", Kind = "AoeDamage", RowsHit = 4, Power = 1.7 } },
-                new GeneralDto { Id = "zhangfei", DisplayName = "Trương Phi", Troop = "ThuongBinh", Level = 190, TroopCapacity = 13770, CanAwaken = true, NormalAtk = 600, NormalDef = 360, TacticAtk = 540, TacticDef = 320, Strategy = 70, Skill2 = new TacticDto { Id = "roar", Name = "Diệt Thế Bào Hao", Kind = "Pushback", RowsHit = 3, Power = 1.6, PushbackTroops = 800 } },
-                new GeneralDto { Id = "huangzhong", DisplayName = "Hoàng Trung", Troop = "CungBinh", Level = 170, TroopCapacity = 9930, NormalAtk = 590, TacticAtk = 600, Strategy = 68, Skill1 = new TacticDto { Id = "volley", Name = "Liên Châu Tiễn", Kind = "AoeDamage", RowsHit = 2, Power = 1.2 } },
+                new GeneralDto { Id = "guanyu", DisplayName = "Quan Vũ", Troop = "KyBinh", Level = 220, TroopCapacity = 16043, FiveStar = true, CanAwaken = true, NormalAtk = 640, NormalDef = 320, TacticAtk = 600, TacticDef = 300, Strategy = 92, MainTactic = new TacticDto { Id = "wushen", Name = "Võ Thần Phụ Thể", Kind = "AoeDamage", RowsHit = 3, Power = 1.9, IsAwakening = true, FixedPower = 2.6 } },
+                new GeneralDto { Id = "zhaoyun", DisplayName = "Triệu Vân", Troop = "KyBinh", Level = 200, TroopCapacity = 11497, CanAwaken = true, NormalAtk = 610, NormalDef = 330, TacticAtk = 580, TacticDef = 300, Strategy = 85, MainTactic = new TacticDto { Id = "dragonspear", Name = "Long Thương Ngạo Thế", Kind = "AoeDamage", RowsHit = 4, Power = 1.7 } },
+                new GeneralDto { Id = "zhangfei", DisplayName = "Trương Phi", Troop = "ThuongBinh", Level = 190, TroopCapacity = 13770, CanAwaken = true, NormalAtk = 600, NormalDef = 360, TacticAtk = 540, TacticDef = 320, Strategy = 70, MainTactic = new TacticDto { Id = "roar", Name = "Diệt Thế Bào Hao", Kind = "Pushback", RowsHit = 3, Power = 1.6, PushbackTroops = 800 } },
+                new GeneralDto { Id = "huangzhong", DisplayName = "Hoàng Trung", Troop = "CungBinh", Level = 170, TroopCapacity = 9930, NormalAtk = 590, TacticAtk = 600, Strategy = 68, MainTactic = new TacticDto { Id = "volley", Name = "Liên Châu Tiễn", Kind = "AoeDamage", RowsHit = 2, Power = 1.2 } },
             };
         }
 

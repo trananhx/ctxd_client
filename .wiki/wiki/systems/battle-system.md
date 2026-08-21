@@ -123,6 +123,7 @@ Trận kết thúc khi **một phe bị tiêu diệt hết quân/tướng**. Tro
 > ```
 > - `FormationLayout` = ScriptableObject (vị trí/hình các nhóm + modifiers gameplay). KHÔNG hard-code 3–4 trận.
 > - `Row.shape` = đường cong/hàm offset (HangNgang | CanhCung | …), set theo tình huống (đáp án B), không cố định.
+>   *(Cập nhật 2026-08-20: tinh thần "hàm offset theo tình huống" nay mã hoá bằng cặp toạ độ per-ô `X/Y` (thế chờ) ↔ `EX/EY` (thế chiến) trong `formations.json` — enum `RowShape` đã bỏ, xem [[decisions/formation-shape-single-source-2026-08-20]].)*
 > - KHÔNG hard-code `unitCount`. Asset tách **att/def** (Công/Thủ) + **top/down**. Tiếp viện (借兵) → **nối cuối** hàng đợi. Xem [[technical/asset-system-mapping]], [[systems/formation-system]].
 
 ## Giao diện lệnh trong trận (quan sát từ ảnh gameplay)

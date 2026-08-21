@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using Xunit;
@@ -34,9 +34,9 @@ namespace Ctxd.Tests
                 ["formations.json"] = JObject.Parse(
                     "{ \"Formations\": [ { \"Id\": \"canhcung\" }, { \"Id\": \"muiten\" } ] }"),
                 ["roster.json"] = JObject.Parse(
-                    "{ \"Generals\": [ { \"Id\": \"guanyu\", \"Skill2\": { \"Id\": \"wushen\" } }, "
-                  + "{ \"Id\": \"zhaoyun\", \"Skill1\": { \"Id\": \"volley\" }, "
-                  + "\"Skill2Variants\": [ { \"Id\": \"wushen_nui\" } ] } ] }"),
+                    "{ \"Generals\": [ { \"Id\": \"guanyu\", \"MainTactic\": { \"Id\": \"wushen\" } }, "
+                  + "{ \"Id\": \"zhaoyun\", \"MainTactic\": { \"Id\": \"volley\" }, "
+                  + "\"TacticVariants\": [ { \"Id\": \"wushen_nui\" } ] } ] }"),
                 ["stages.json"] = JObject.Parse("{ \"Stages\": [ { \"Id\": \"stage_quando\" } ] }"),
             };
 
@@ -45,7 +45,7 @@ namespace Ctxd.Tests
             Assert.Equal(new[] { "canhcung", "muiten" }, kho.IdCua("formation").ToArray());
             Assert.Equal(new[] { "guanyu", "zhaoyun" }, kho.IdCua("general").ToArray());
             Assert.Equal(new[] { "stage_quando" }, kho.IdCua("stage").ToArray());
-            // Chiến pháp khai LỒNG trong tướng, ở cả ba ô Skill1 / Skill2 / Skill2Variants.
+            // Chiến pháp khai LỒNG trong tướng, ở cả hai ô MainTactic / TacticVariants.
             Assert.Equal(new[] { "volley", "wushen", "wushen_nui" }, kho.IdCua("tactic").ToArray());
         }
 

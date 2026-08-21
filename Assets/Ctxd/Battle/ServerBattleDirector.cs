@@ -80,9 +80,8 @@ namespace Ctxd.Battle
         [Tooltip("[C2] Giây chờ SAU animation chết rồi hàng sau mới tiến lên (demo pacing; ≥ 0.4 để xác kịp biến mất)")]
         public float advanceDelay = 0.6f;
 
-        [Header("Thế cánh cung (G2) — server khai RowShape:\"CanhCung\" per-tướng")]
-        [Tooltip("Độ nhô của TÂM hàng giao tranh về phía địch (0 = tắt cong)")] public float bowDepth = 0.55f;
-        [Tooltip("[cánh] Độ lệch ngang (đơn vị groupAxis) của hàng CanhTrai/CanhPhai so với trục giữa")] public float wingOffset = 2.4f;
+        // (Nhóm "Thế cánh cung (G2)" đã bỏ 2026-08-20: độ cong/cánh giờ nằm ngay trong toạ độ ô của
+        // formations.json phía server — client chỉ đặt quân theo Ox/Oy/Ex/Ey/Neo trong snapshot.)
 
         [Header("Tướng chờ (G3) — các tướng trong queue chưa ra trận đứng 2 bên đường")]
         [Tooltip("Bật/tắt hiển thị tướng chờ")] public bool benchEnabled = true;
@@ -412,7 +411,7 @@ namespace Ctxd.Battle
             return n;
         }
 
-        private FieldLayout Layout() => new FieldLayout { rowSpacing = rowSpacing, groupSpacing = groupSpacing, spriteSpacing = spriteSpacing, unitScale = unitScale, offenseBarColor = offenseBarColor, defenseBarColor = defenseBarColor, barSegmented = barSegmented, barSegments = barSegments, barTroopsPerSegment = barTroopsPerSegment, advanceDelay = advanceDelay, bowDepth = bowDepth, wingOffset = wingOffset };
+        private FieldLayout Layout() => new FieldLayout { rowSpacing = rowSpacing, groupSpacing = groupSpacing, spriteSpacing = spriteSpacing, unitScale = unitScale, offenseBarColor = offenseBarColor, defenseBarColor = defenseBarColor, barSegmented = barSegmented, barSegments = barSegments, barTroopsPerSegment = barTroopsPerSegment, advanceDelay = advanceDelay };
 
         private IEnumerator PlayEvent(BattleEvent e)
         {

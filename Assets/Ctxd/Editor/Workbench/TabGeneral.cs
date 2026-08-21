@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
@@ -446,8 +446,8 @@ namespace Ctxd.EditorTools
 
             _cuonForm = EditorGUILayout.BeginScrollView(_cuonForm);
             FieldDrawer.DatToSang(DuongToSang());
-            // Khoá gập/mở dùng chung cho MỌI tướng ("tuong.Skill2" chứ không "guanyu.Skill2"): mở
-            // Skill2 ra rồi lướt qua từng tướng thì nó phải ở nguyên đó, không đóng sập mỗi lần bấm.
+            // Khoá gập/mở dùng chung cho MỌI tướng ("tuong.MainTactic" chứ không "guanyu.MainTactic"): mở
+            // MainTactic ra rồi lướt qua từng tướng thì nó phải ở nguyên đó, không đóng sập mỗi lần bấm.
             bool doi = FieldDrawer.VeCaBang(ConfigSchema.Get("general"), muc.Obj, _kho, "tuong", 0);
             EditorGUILayout.EndScrollView();
 

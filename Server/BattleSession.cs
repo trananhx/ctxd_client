@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Ctxd.Battle.Sim;
 using Ctxd.Battle.Sim.Net;
@@ -99,7 +99,7 @@ namespace Ctxd.Server
             var actor = St.Side(side).Active;
             var target = St.Enemy(side).Active;
             if (actor == null || target == null) return;
-            var tactic = actor.Skill2 ?? actor.Skill1 ?? DefaultTactic;
+            var tactic = actor.MainTactic ?? DefaultTactic;
             bool awakened = actor.Awakened && tactic.IsAwakening;
 
             ev.Add(new BattleEvent
@@ -198,14 +198,42 @@ namespace Ctxd.Server
                 Id = $"{src.Id}_ph{idx}", DefId = src.DefId, DisplayName = src.DisplayName + " (Ảo)",
                 Faction = side, Troop = src.Troop, Stats = src.Stats,
                 MaxTroops = troops, Troops = troops, Rows = Math.Max(1, src.Rows),
-                Morale = _cfg.PhantomStartMorale, Skill1 = src.Skill1, Skill2 = src.Skill2,
+                Morale = _cfg.PhantomStartMorale, MainTactic = src.MainTactic,
                 IsPhantom = true, Phantom = kind,
                 XianzhengStars = kind == PhantomKind.Xianzheng ? Math.Max(1, src.XianzhengStars) : 0,
                 Style = src.Style,   // ảo ảnh của một boss đơn phải vẫn là MỘT hình, không tách lại thành 3 nhóm
                 EngageRows = src.EngageRows,   // [G1] ảo ảnh diễn đánh cùng số hàng với bản gốc
             };
-            // DEEP-COPY: dựng formation MỚI hoàn toàn (không share Row/Group reference với src).
-            p.Formation.AddRange(FormationBuilder.Uniform(p.Rows, FormationBuilder.DefaultGroupsPerRow, src.Troop, troops, p.Style));
+            // DEEP-COPY cấu trúc hàng/ô của bản gốc (không share Row/Group reference với src): giữ nguyên
+            // toạ độ thư viện Ox/Oy/Ex/Ey/Neo + binh chủng + cách vẽ per-ô — ảo ảnh là BẢN SAO. Quân thì
+            // chia ĐỀU trên các ô, đúng cách Uniform vẫn chia. (Trước 2026-08-20 chỗ này gọi Uniform() và
+            // dựa vào Style mang enum dáng hàng; enum đã bỏ — Uniform trần sẽ làm ảo ảnh của tướng dùng
+            // thư viện mất sạch đội hình, tách lại thành khối vuông.)
+            int cellCount = 0; foreach (var row in src.Formation) cellCount += row.Groups.Count;
+            if (cellCount > 0)
+            {
+                int per = Math.Max(1, troops / cellCount);
+                int remainder = Math.Max(0, troops - per * cellCount);
+                foreach (var row in src.Formation)
+                {
+                    var nr = new Row { Free = row.Free };
+                    foreach (var g in row.Groups)
+                    {
+                        int s = per + (remainder > 0 ? 1 : 0);
+                        if (remainder > 0) remainder--;
+                        nr.Groups.Add(new Group
+                        {
+                            Troop = g.Troop, MaxSoldiers = s, Soldiers = s,
+                            SpriteCols = g.SpriteCols, SpriteRows = g.SpriteRows, Scale = g.Scale, VisualId = g.VisualId,
+                            Ox = g.Ox, Oy = g.Oy, Neo = g.Neo, Ex = g.Ex, Ey = g.Ey,
+                        });
+                    }
+                    p.Formation.Add(nr);
+                }
+            }
+            else
+                // bản gốc chưa dựng hàng (trận chưa Begin) → khối vuông mặc định như trước.
+                p.Formation.AddRange(FormationBuilder.Uniform(p.Rows, FormationBuilder.DefaultGroupsPerRow, src.Troop, troops, p.Style));
             p.SyncTroops();
             return p;
         }

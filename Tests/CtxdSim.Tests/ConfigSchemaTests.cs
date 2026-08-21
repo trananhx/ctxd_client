@@ -194,18 +194,21 @@ namespace Ctxd.Tests
                     Assert.Equal(System.Enum.GetNames(f.EnumType), f.Allowed);
                     soTruongDaChot++;
                 }
-            Assert.True(soTruongDaChot >= 20, $"chỉ chốt được {soTruongDaChot} trường có Allowed — nghi bảng bị hụt");
+            // Ngưỡng 18: hạ từ 20 hôm 2026-08-20 khi general.RowShape/RowShapes (2 trường Allowed)
+            // rời bảng cùng enum dáng hàng. Tụt DƯỚI 18 mới là bảng hụt thật.
+            Assert.True(soTruongDaChot >= 18, $"chỉ chốt được {soTruongDaChot} trường có Allowed — nghi bảng bị hụt");
         }
 
         [Fact]
         public void Truong_List_Map_Chua_Ten_Enum_Khong_Duoc_Bo_Trong_Allowed()
         {
-            // Chốt chặn tường minh cho SÁU trường List/Map mà giá trị bên trong là TÊN ENUM.
+            // Chốt chặn tường minh cho NĂM trường List/Map mà giá trị bên trong là TÊN ENUM.
             // Chúng không phải Kind = Enum nên không bị luật enum thường bắt, mà đây lại đúng là
             // chỗ hay gõ sai nhất ("BoBinh"). Xoá Allowed/EnumType khỏi bất kỳ trường nào là ĐỎ.
+            // (general.RowShapes rời danh sách 2026-08-20 — đường enum dáng hàng đã bỏ khỏi bảng.)
             var batBuoc = new[]
             {
-                ("formation", "FavouredTroops"), ("general", "Formation"), ("general", "RowShapes"),
+                ("formation", "FavouredTroops"), ("general", "Formation"),
                 ("general", "TerrainBonus"),     ("general", "CounterVsTroop"), ("rulestep", "TroopFilter"),
             };
             foreach (var (bang, truong) in batBuoc)
@@ -297,9 +300,9 @@ namespace Ctxd.Tests
         public void Tai_Lieu_Liet_Ke_Gia_Tri_Hop_Le_Cua_Enum()
         {
             var md = ConfigDocGen.ToMarkdown();
-            Assert.Contains("ThuongBinh", md);
-            Assert.Contains("CanhCung", md);
-            Assert.Contains("EnemyActive", md);
+            Assert.Contains("ThuongBinh", md);   // TroopType
+            Assert.Contains("Plain", md);        // Terrain ("CanhCung" rời mẫu thử 2026-08-20 — enum dáng hàng đã bỏ)
+            Assert.Contains("EnemyActive", md);  // TargetSelect
         }
 
         /// <summary>

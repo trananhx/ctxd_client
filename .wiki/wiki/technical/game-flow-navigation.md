@@ -57,7 +57,7 @@ Cả `GameFlowController` và `ServerBattleDirector` cùng subscribe `NetworkSer
 - `ServerMsgType`: … +`Stages, Roster`.
 - `Command`: +`OffenseGeneralIds` (đội hình theo thứ tự), +`Difficulty` (1..5); factory `JoinStage/ListStages/ListRoster`.
 - `ServerMsg`: +`StageList` (`List<StageInfo>`), +`RosterList` (`List<GeneralSummary>`).
-- `StageInfo{Id,Name,Terrain,DefenseNation,Desc,EnemyCount,Locked}`; `GeneralSummary{Id,DisplayName,Troop,Power,Level,Rows,Skill2Name}`. `Power` = Lực chiến (战力) composite, **KHÔNG phải sát thương** (xem [[systems/unit-entity-model]]).
+- `StageInfo{Id,Name,Terrain,DefenseNation,Desc,EnemyCount,Locked}`; `GeneralSummary{Id,DisplayName,Troop,Power,Level,Rows,MainTacticName}`. `Power` = Lực chiến (战力) composite, **KHÔNG phải sát thương** (xem [[systems/unit-entity-model]]).
 
 ## Server (Server/)
 

@@ -31,7 +31,7 @@ Thêm vào entry tướng trong `Server/data/stage_*.json`, `scenario.json` ho�
   "TroopCapacity": 42000,
   "NormalAtk": 980, "NormalDef": 560, "TacticAtk": 940, "TacticDef": 520,
   "Strategy": 96, "Resilience": 0.22, "FiveStar": true,
-  "Skill2": { "Id": "baihu_roar", "Name": "Bạch Hổ Nộ Hống", "Kind": "AoeDamage", "RowsHit": 2, "Power": 2.2 }
+  "MainTactic": { "Id": "baihu_roar", "Name": "Bạch Hổ Nộ Hống", "Kind": "AoeDamage", "RowsHit": 2, "Power": 2.2 }
 }
 ```
 

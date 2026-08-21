@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Xunit;
 using Ctxd.Battle.Sim;
 using Ctxd.Battle.Sim.Net;
@@ -87,7 +87,7 @@ namespace Ctxd.Tests
             var off = new Combatant
             {
                 Id = "off", DisplayName = "Off", Troop = TroopType.KyBinh, MaxTroops = 2000, Rows = 2, FiveStar = true,
-                Skill2 = new TacticSpec { Id = "s2", DisplayName = "Chiến Pháp", Kind = TacticEffectKind.Damage, Power = 1.5, RowsHit = 1 },
+                MainTactic = new TacticSpec { Id = "s2", DisplayName = "Chiến Pháp", Kind = TacticEffectKind.Damage, Power = 1.5, RowsHit = 1 },
             };
             var def = new Combatant { Id = "def", DisplayName = "Def", Troop = TroopType.ThuongBinh, MaxTroops = 2000, Rows = 2 };
             var setup = new BattleSetup { Terrain = Terrain.Plain, Seed = 999, OffenseNation = "A", DefenseNation = "B" };
@@ -119,9 +119,9 @@ namespace Ctxd.Tests
         public void Snapshot_CanCast_Reflects_UseAble()
         {
             var skill = new TacticSpec { Id = "s", DisplayName = "S", Kind = TacticEffectKind.Damage };
-            var ready = new Combatant { Id = "a", Troop = TroopType.KyBinh, Morale = 100, Skill2 = skill, MaxTroops = 100, Troops = 100 };
-            var lowMorale = new Combatant { Id = "b", Troop = TroopType.KyBinh, Morale = 50, Skill2 = skill, MaxTroops = 100, Troops = 100 };
-            var confused = new Combatant { Id = "c", Troop = TroopType.KyBinh, Morale = 100, Skill2 = skill, ConfusedTurns = 1, MaxTroops = 100, Troops = 100 };
+            var ready = new Combatant { Id = "a", Troop = TroopType.KyBinh, Morale = 100, MainTactic = skill, MaxTroops = 100, Troops = 100 };
+            var lowMorale = new Combatant { Id = "b", Troop = TroopType.KyBinh, Morale = 50, MainTactic = skill, MaxTroops = 100, Troops = 100 };
+            var confused = new Combatant { Id = "c", Troop = TroopType.KyBinh, Morale = 100, MainTactic = skill, ConfusedTurns = 1, MaxTroops = 100, Troops = 100 };
             Assert.True(BattleSnapshot.From(ready).CanCast);
             Assert.False(BattleSnapshot.From(lowMorale).CanCast);
             Assert.False(BattleSnapshot.From(confused).CanCast);

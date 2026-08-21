@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 using Ctxd.Battle.Sim;
@@ -15,7 +15,7 @@ namespace Ctxd.Tests
                 MaxTroops = troops, Troops = troops, Rows = 3, Stats = new GeneralStats(100, 80, 100, 80, 60, 0) };
 
         static Combatant Caster(Faction f, int troops)
-        { var c = Small(f, troops); c.FiveStar = true; c.Skill2 = new TacticSpec { Id = "s2", Kind = TacticEffectKind.Damage, Power = 1.0, RowsHit = 1 }; return c; }
+        { var c = Small(f, troops); c.FiveStar = true; c.MainTactic = new TacticSpec { Id = "s2", Kind = TacticEffectKind.Damage, Power = 1.0, RowsHit = 1 }; return c; }
 
         static (BattleRunner r, List<BattleEvent> ev) FirstRound(Combatant off, Combatant def, BattleConfig cfg = null)
         {

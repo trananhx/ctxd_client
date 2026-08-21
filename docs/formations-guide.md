@@ -12,8 +12,11 @@ trên sân, vừa là một túi máu trong luật đánh nhau. Đội hình quy
 **Có hiệu lực khi nào:** file được đọc lại **mỗi lần vào trận** → sửa xong, bấm đánh trận
 mới là ăn ngay. **Không cần khởi động lại server.**
 
-> Tướng **không** khai `FormationId` chạy y như trước, không đụng gì tới. Bốn màn
-> `stage_*.json` đang dùng `RowShape` và Trương Phi dùng `RowShapes` vẫn nguyên vẹn.
+> Tướng **không** khai `FormationId` chạy y như trước: khối vuông đều `Rows` hàng ×
+> `GroupsPerRow` nhóm, dàn ngang. Còn `RowShape`/`RowShapes` (đường enum cũ) đã **BỎ HẲN
+> từ 2026-08-20**: bốn màn `stage_*.json` và Trương Phi đều đã chuyển sang `FormationId`
+> (`canhcung`, `canhcung3`, `tachcanh`). Data cũ còn khai `RowShape` không làm hỏng gì —
+> server cảnh báo rồi bỏ qua, quân dàn hàng ngang.
 
 ---
 
@@ -334,7 +337,7 @@ từng con số**. Đổi địa hình chỉ đổi mỗi chữ hiện trên mà
 | Khai ở đâu | Trường | Làm gì |
 |---|---|---|
 | Trên **tướng** | `TerrainBonus` | `{"Mountain": 0.5}` = tướng ấy đánh mạnh thêm 50% ở vùng núi |
-| Trên **chiến pháp** | `TerrainTag` (trong `Skill2Variants`) | Đổi hẳn sang một biến thể chiêu khác khi ở địa hình đó |
+| Trên **chiến pháp** | `TerrainTag` (trong `TacticVariants`) | Đổi hẳn sang một biến thể chiêu khác khi ở địa hình đó |
 | Trên **kịch bản** | `EnableCityTower` | Trụ tên công thành — và **chỉ chạy khi** `Terrain` = `"City"` |
 
 *(Có bài test ghim lại: đo bằng trận thật, không khai thiên phú thì đồng bằng và vùng núi
@@ -418,14 +421,14 @@ Những điều **không** làm được với đội hình thư viện (ghi rõ
 2. **`LastRowMiddleSingle` không có tác dụng** (khai báo "nhóm giữa hàng cuối thành một
    hình lớn" của tướng). Muốn một ô là hình lớn thì khai thẳng trên ô đó:
    `"Scale": 1.5, "SpriteCols": 1, "SpriteRows": 1, "VisualId": "43"`.
-3. **Ảo ảnh (phantom) mất hình đội hình.** Quân nhân bản được dựng lại thành khối vuông.
-   Hiện chưa có nút nào trong game gọi được tính năng này, nên chưa ảnh hưởng ai.
-4. **Núm `bowDepth` / `wingOffset` trong Inspector Unity không còn tác dụng** với đội hình
-   thư viện. Độ cong nay nằm trong `EY` của từng ô; độ lệch cánh nằm trong `X` của ô `Neo`.
-   Hai núm đó chỉ còn điều khiển các tướng đi đường cũ (`RowShape`/`RowShapes`).
-5. **Lính *bên trong* một ô xếp thành khối**, không dàn dọc đường cung như `RowShape:
-   "CanhCung"` của đường cũ. Muốn dàn thành một dải thì khai `SpriteCols` lớn +
-   `"SpriteRows": 1` trên ô.
+3. **Lính *bên trong* một ô xếp thành khối** `SpriteCols`×`SpriteRows`, không tự dàn thành
+   dải cong. Muốn một ô trông như dải thì khai `SpriteCols` lớn + `"SpriteRows": 1` trên ô.
+
+> Hai điều từng nằm trong danh sách này đã hết là hạn chế (2026-08-20): **ảo ảnh (phantom)**
+> nay sao chép nguyên đội hình bản gốc, không tách lại thành khối vuông nữa; còn núm
+> `bowDepth`/`wingOffset` đã **xoá khỏi Inspector Unity** cùng enum `RowShape` — độ cong nằm
+> trong `EY` của từng ô, độ lệch cánh nằm trong `X` của ô `Neo`, tức là **sửa hình = sửa
+> formations.json**, không phải mở Unity.
 
 ---
 

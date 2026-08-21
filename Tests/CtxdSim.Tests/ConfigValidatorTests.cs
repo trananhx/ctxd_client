@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -113,15 +113,21 @@ namespace Ctxd.Tests
         }
 
         [Fact]
-        public void Canh_Bao_Khi_Khai_Ca_FormationId_Lan_RowShape()
+        public void Canh_Bao_RowShape_La_Duong_Da_Bo_Ke_Ca_Khong_Co_FormationId()
         {
+            // Enum RowShape bỏ hẳn 2026-08-20 — khai nó ở BẤT KỲ tướng nào (có FormationId hay không)
+            // đều phải bị bắt, vì server bỏ qua trong im lặng là kiểu lỗi tốn thời gian nhất.
             var input = Input();
-            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000,
-                                 'FormationId': 'muiten', 'RowShape': 'CanhCung' }");
+            ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000, 'RowShape': 'CanhCung' }");
+            ThemTuong(input, @"{ 'Id': 'y', 'Troop': 'KyBinh', 'TroopCapacity': 9000,
+                                 'RowShapes': [ 'CanhTrai', 'CanhPhai' ] }");
 
             var issues = ConfigValidator.Validate(input);
 
-            Assert.Contains(issues, i => i.Level == IssueLevel.Warning && i.Message.Contains("RowShape"));
+            Assert.Contains(issues, i => i.Level == IssueLevel.Warning
+                && i.Path.Contains("RowShape") && i.Message.Contains("ĐÃ BỎ"));
+            Assert.Contains(issues, i => i.Level == IssueLevel.Warning
+                && i.Path.Contains("RowShapes") && i.Message.Contains("ĐÃ BỎ"));
         }
 
         [Fact]
@@ -194,13 +200,13 @@ namespace Ctxd.Tests
             // Chứng minh việc duyệt theo bảng mô tả đi xuyên được nhiều tầng lồng nhau.
             var input = Input();
             ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000,
-                'Skill2': { 'Id': 'chieu', 'Program': [ { 'Scope': 'EnemyAll', 'Scpoe': 'EnemyActive' } ] } }");
+                'MainTactic': { 'Id': 'chieu', 'Program': [ { 'Scope': 'EnemyAll', 'Scpoe': 'EnemyActive' } ] } }");
 
             var issues = ConfigValidator.Validate(input);
 
             var hit = issues.Find(i => i.Path.Contains("Scpoe"));
             Assert.NotNull(hit);
-            Assert.Equal("Generals[0].Skill2.Program[0].Scpoe", hit.Path);
+            Assert.Equal("Generals[0].MainTactic.Program[0].Scpoe", hit.Path);
             Assert.Contains("Scope", hit.Suggestion);
         }
 
@@ -408,11 +414,11 @@ namespace Ctxd.Tests
             // Chiến pháp lồng trong tướng cũng phải chịu luật, không chỉ đối tượng ở gốc file.
             var input = Input();
             ThemTuong(input, @"{ 'Id': 'x', 'Troop': 'KyBinh', 'TroopCapacity': 9000,
-                                 'Skill2': { 'Name': 'Chiêu quên Id' } }");
+                                 'MainTactic': { 'Name': 'Chiêu quên Id' } }");
 
             var issues = ConfigValidator.Validate(input);
 
-            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Path == "Generals[0].Skill2.Id");
+            Assert.Contains(issues, i => i.Level == IssueLevel.Error && i.Path == "Generals[0].MainTactic.Id");
         }
 
         [Fact]
@@ -438,6 +444,47 @@ namespace Ctxd.Tests
             var issues = ConfigValidator.Validate(input);
 
             Assert.Single(issues, i => i.Path == "Formations[1].Id");
+        }
+
+        // ── Tên chiến pháp CŨ (bỏ 2026-08-21) ────────────────────────────────────
+
+        [Theory]
+        [InlineData("Skill2", "MainTactic")]
+        [InlineData("Skill2Variants", "TacticVariants")]
+        public void Ten_O_Chien_Phap_CU_Bi_Bat_Va_Chi_Duoc_Ten_MOI(string cu, string moi)
+        {
+            // Newtonsoft vứt khoá lạ đi không một lời, nên một file sót tên cũ nạp vẫn "trót lọt" mà
+            // tướng thì mất sạch chiến pháp. Đây đúng con bọ đã làm 5 bản ghi câm suốt nhiều tháng —
+            // lần này nó phải kêu, và phải kêu ra TÊN MỚI chứ không chỉ "khoá lạ".
+            var input = Input();
+            input.Roster = JObject.Parse(
+                ("{ 'Generals': [ { 'Id': 'g1', 'TroopCapacity': 5000, '" + cu + "': { 'Id': 't1' } } ] }")
+                .Replace('\'', '"'));
+
+            var issues = ConfigValidator.Validate(input);
+
+            var loi = Assert.Single(issues, i => i.Level == IssueLevel.Error
+                                              && i.Path == "Generals[0]." + cu
+                                              && i.Message.Contains(moi));
+            Assert.Contains("2026-08-21", loi.Message);
+        }
+
+        [Fact]
+        public void O_Chien_Phap_Phu_CU_Noi_Ro_La_No_Chua_Bao_Gio_Duoc_Tung()
+        {
+            // Skill1 không phải "đổi tên" mà là BỎ HẲN. Nói "đổi thành MainTactic" cụt lủn thì người
+            // đang có sẵn MainTactic sẽ tạo ra hai khoá trùng — câu chữ phải đỡ luôn ca đó.
+            var input = Input();
+            input.Roster = JObject.Parse(
+                @"{ ""Generals"": [ { ""Id"": ""g1"", ""TroopCapacity"": 5000,
+                     ""Skill1"": { ""Id"": ""t1"" },
+                     ""MainTactic"": { ""Id"": ""t2"" } } ] }");
+
+            var issues = ConfigValidator.Validate(input);
+
+            var loi = Assert.Single(issues, i => i.Path == "Generals[0].Skill1");
+            Assert.Equal(IssueLevel.Error, loi.Level);
+            Assert.Contains("chưa bao giờ được", loi.Message);
         }
 
         // ── Lưới quan trọng nhất: DỮ LIỆU THẬT phải sạch ─────────────────────────

@@ -194,10 +194,14 @@ namespace Ctxd.EditorTools
             // Đặt mỗi frame vì nó rẻ và vì không có một chỗ nào khác biết chắc khi nào cờ bẩn đổi.
             hasUnsavedChanges = CoTabBan();
 
-            // Chỉ trang chào mới cần biết chuột đang ở đâu (ô lớn sáng lên khi rê tới). Bật cờ này ở
-            // mọi tab là bắt cửa sổ vẽ lại theo từng điểm ảnh con trỏ đi qua, kể cả lúc sân đội hình
-            // đang có hàng trăm ô.
-            wantsMouseMove = _tab == TrangChao;
+            // Cờ này bắt cửa sổ vẽ lại theo từng điểm ảnh con trỏ đi qua — nghe thì phí, nhưng KHÔNG
+            // CÓ NÓ THÌ CHÚ GIẢI KHÔNG BAO GIỜ HIỆN. Unity chỉ bung tooltip khi thấy chuột đứng trong
+            // ô lúc VẼ, mà không có sự kiện chuột-di-chuyển thì cửa sổ chẳng vẽ lại lần nào lúc rê.
+            // Trước đây chỉ bật ở trang chào (cho ô lớn sáng lên), nên toàn bộ 96 dòng mô tả tiếng
+            // Việt của bảng mô tả nằm chết trong file: người dùng rê chuột cả ngày cũng không thấy
+            // gì. Đây chính là thứ Inspector của Unity vẫn làm suốt; nếu sân đội hình có lúc thấy ì
+            // thì đổi lại thành "bật ở mọi tab TRỪ tab đội hình", đừng tắt hẳn.
+            wantsMouseMove = true;
 
             BatPhimTat();
 

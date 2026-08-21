@@ -1,4 +1,4 @@
-// THUẦN C# — không `UnityEngine`, không `UnityEditor`, không `#if`. File này phải qua lọt cả ba
+﻿// THUẦN C# — không `UnityEngine`, không `UnityEditor`, không `#if`. File này phải qua lọt cả ba
 // đường biên dịch (Server/CtxdServer.csproj, bộ test, và Unity), vì cả ba đều glob Assets/Ctxd/Config/**.
 using System;
 using System.Collections.Generic;
@@ -270,7 +270,7 @@ namespace Ctxd.Config
 
         // ── Kết xuất cho người đọc ───────────────────────────────────────────────
 
-        /// <summary>Bề rộng tối đa của một dòng gộp. Chọn 160 để <c>"Skill2": { … }</c> — khối được
+        /// <summary>Bề rộng tối đa của một dòng gộp. Chọn 160 để <c>"MainTactic": { … }</c> — khối được
         /// gộp một dòng nhiều nhất trong roster.json viết tay — vẫn nằm gọn trên một dòng.</summary>
         const int RongToiDa = 160;
 

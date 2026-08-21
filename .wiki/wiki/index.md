@@ -56,6 +56,8 @@ Master catalog. Read first to find relevant pages. Project = recreation of **Cô
 - [[technical/skill-cutscene-2026-08-16]] — Cutscene chiến pháp: dải banner ngang (6 nền `eff/Recruit`) + chân dung + thư pháp tên chiêu; hai nhánh trình diễn của game gốc
 
 ## Decisions
+- [[decisions/main-tactic-single-slot-2026-08-21]] — Bỏ ô chiến pháp phụ Skill1, đổi Skill2 → MainTactic: một ô duy nhất, tên tự nói nó là cái được tung ra; 5 bản ghi khai nhầm ô số 1 được chuyển chiêu
+- [[decisions/formation-shape-single-source-2026-08-20]] — Bỏ enum RowShape: hình dáng đội hình chỉ còn MỘT nguồn từ server (toạ độ ô formations.json); phantom deep-copy giữ hình; bowDepth/wingOffset rời Inspector
 - [[decisions/battle-visual-grammar-2026-07-27]] — Thanh máu per-nhóm màu theo phe; bake 303 prefab FX gương cây sprite; tách FX đòn-đánh (bên bị đánh) vs buff/thế-trận (dưới chân bên mình)
 - [[decisions/game-flow-end-to-end-2026-07-25]] — Dựng luồng game end-to-end trên 1 scene qua LuzartUI (server-authoritative)
 - [[decisions/game-version-scope]] — Phiên bản nào để dựng lại (đề xuất: webgame 2013)

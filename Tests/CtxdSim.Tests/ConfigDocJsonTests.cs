@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using Newtonsoft.Json.Linq;
 using Xunit;
@@ -103,16 +103,16 @@ namespace Ctxd.Tests
             Assert.Contains("\n    \"truong_rat_dai_so_0\": 123456,\n", s);
         }
 
-        /// <summary><c>"Skill2"</c> viết tay trong roster.json là khối được gộp một dòng dài nhất —
+        /// <summary><c>"MainTactic"</c> viết tay trong roster.json là khối được gộp một dòng dài nhất —
         /// bề rộng tối đa chọn ra chính là để giữ nó nằm gọn một dòng.</summary>
         [Fact]
-        public void Skill2_Cua_Quan_Vu_Van_Nam_Gon_Mot_Dong()
+        public void MainTactic_Cua_Quan_Vu_Van_Nam_Gon_Mot_Dong()
         {
             string s = ConfigDocStore.ToJsonNguoiDoc(
                 JObject.Parse(File.ReadAllText(
                     System.IO.Path.Combine(ScenarioLoader.ResolveDataDir(), "roster.json"))));
 
-            Assert.Contains("\"Skill2\": { \"Id\": \"wushen\", \"Name\": \"Võ Thần Phụ Thể\", ", s);
+            Assert.Contains("\"MainTactic\": { \"Id\": \"wushen\", \"Name\": \"Võ Thần Phụ Thể\", ", s);
         }
 
         /// <summary>Xuống dòng LF, không CRLF, và kết thúc bằng một dòng trống — đúng luật

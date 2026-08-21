@@ -22,15 +22,13 @@ namespace Ctxd.Battle
         public int barSegments;       // số ngăn khi segmented (legacy — dùng khi barTroopsPerSegment ≤ 0)
         public int barTroopsPerSegment; // [ĐỐT theo quân] 1 đốt = bao nhiêu lính; >0 → số đốt ceil(maxSoldiers/giá trị) clamp 2..12
         public float advanceDelay;    // [C2] giây chờ SAU anim chết trước khi hàng sau tiến lên (0 = như cũ)
-        public float bowDepth;        // [G2] độ nhô của tâm hàng CanhCung về phía địch (0 = tắt cong)
-        public float wingOffset;      // [cánh] độ lệch NGANG (đơn vị groupAxis) của hàng CanhTrai/CanhPhai so với trục giữa
         public static FieldLayout Default => new FieldLayout
         {
             rowSpacing = 1.5f, groupSpacing = 1.1f, spriteSpacing = 2.0f, unitScale = 0.7f,
             offenseBarColor = new Color(0.25f, 0.62f, 1f, 0.95f),
             defenseBarColor = new Color(0.90f, 0.20f, 0.18f, 0.95f),
             barSegmented = true, barSegments = 10, barTroopsPerSegment = 500,   // đốt BẬT mặc định, theo quân số
-            advanceDelay = 0f, bowDepth = 0.55f, wingOffset = 2.4f,
+            advanceDelay = 0f,
         };
     }
 
@@ -57,7 +55,6 @@ namespace Ctxd.Battle
             public Coroutine moveCo;
             public string visualId;                  // [F] hình đã dựng (null = art theo binh chủng) — phát hiện server đổi hình giữa trận
             public float scale = 1f;                 // [F] scale đã dựng — đổi scale cũng phải dựng lại (foot-anchor + bar phụ thuộc)
-            public bool arcMode;                     // [cung dàn đều] sprite đang xếp DỌC CUNG (true) hay khối cols×rows (false)
         }
 
         private readonly Dictionary<(int row, int grp), Cell> _cells = new Dictionary<(int, int), Cell>();
@@ -154,17 +151,14 @@ namespace Ctxd.Battle
             if (snap?.Formation == null) return;
 
             // render slot for each LIVING row (formation order) → living rows behind a cleared row advance forward.
-            // Hàng CÁNH (CanhTrai/CanhPhai) KHÔNG chiếm slot chiều sâu — chúng đứng bên hông đội chính.
             var rowSlotOf = new Dictionary<int, int>();
             int slot = 0;
             for (int r = 0; r < snap.Formation.Count; r++)
             {
-                var shape = snap.Formation[r].Shape;
-                if (shape == Sim.RowShape.CanhTrai || shape == Sim.RowShape.CanhPhai) continue;
                 int s = 0;
-                // Ô NEO không chiếm slot chiều sâu (đứng bên hông) — giống hàng cánh của đường cũ.
+                // Ô NEO không chiếm slot chiều sâu (đứng bên hông đội chính, kiểu hàng cánh) — hàng
+                // toàn ô Neo có s = 0 → không vào rowSlotOf, nên mọi chỗ tra phải TryGetValue.
                 foreach (var g in snap.Formation[r].Groups) if (!g.Neo) s += g.Soldiers;
-                // (hàng data-driven toàn ô Neo → s = 0 → không vào rowSlotOf; mọi chỗ tra phải TryGetValue)
                 if (s > 0) { rowSlotOf[r] = slot; slot++; }
             }
 
@@ -183,12 +177,12 @@ namespace Ctxd.Battle
                         continue;
                     }
 
-                    // ── Đội hình DATA-DRIVEN: chỗ đứng do dữ liệu quyết, bỏ qua hoàn toàn nhánh enum. ──
-                    // Nhận diện bằng CỜ row.Free, KHÔNG dò offset khác 0: {X:0,Y:0} là toạ độ hợp lệ
-                    // (tướng một hình đơn đứng giữa) và sẽ bị nhận nhầm là "chưa khai".
+                    // ── Chỗ đứng do DỮ LIỆU quyết — server gửi toạ độ ô, client không giữ công thức hình dáng
+                    // nào (enum RowShape + bowDepth/wingOffset đã bỏ 2026-08-20; độ cong/cánh nằm ngay trong
+                    // Ox/Oy/Ex/Ey/Neo của snapshot). Nhận diện bằng CỜ row.Free, KHÔNG dò offset khác 0:
+                    // {X:0,Y:0} là toạ độ hợp lệ (tướng một hình đơn đứng giữa) và sẽ bị nhận nhầm là "chưa khai".
                     int rowSlot;
                     Vector2 target;
-                    bool arc = false;
                     if (row.Free)
                     {
                         // TryGetValue chứ KHÔNG rowSlotOf[r]: hàng toàn ô Neo không có slot → tra thẳng sẽ ném lỗi.
@@ -200,24 +194,9 @@ namespace Ctxd.Battle
                     }
                     else
                     {
-                        bool wing = row.Shape == Sim.RowShape.CanhTrai || row.Shape == Sim.RowShape.CanhPhai;
-                        rowSlot = wing ? 0 : rowSlotOf[r];   // cánh luôn "giao tranh"
-                        if (wing)
-                        {
-                            float sideSign = row.Shape == Sim.RowShape.CanhTrai ? -1f : 1f;
-                            target = _groupAxis * (sideSign * _layout.wingOffset) + _rowAxis * (gi * 0.8f);
-                        }
-                        else
-                        {
-                            target = _rowAxis * rowSlot + _groupAxis * (gi - (row.Groups.Count - 1) * 0.5f);
-                            if (row.Shape == Sim.RowShape.CanhCung && rowSlot == 0 && row.Groups.Count > 1 && _layout.bowDepth > 0f)
-                            {
-                                float mid = (row.Groups.Count - 1) * 0.5f;
-                                float tt = (gi - mid) / Mathf.Max(1f, mid);
-                                target -= _rowAxis * (_layout.bowDepth * (1f - tt * tt));
-                                arc = true;
-                            }
-                        }
+                        // Hàng lưới mặc định (tướng không khai đội hình): dàn ngang quanh trục giữa.
+                        rowSlot = rowSlotOf[r];
+                        target = _rowAxis * rowSlot + _groupAxis * (gi - (row.Groups.Count - 1) * 0.5f);
                     }
                     if (cell == null)
                     {
@@ -237,8 +216,6 @@ namespace Ctxd.Battle
                             MoveCell(cell, target, _layout.advanceDelay);   // [C2] hàng sau tiến lên — đợi anim chết xong
                         else if (initial) { cell.slotPos = target; if (cell.anchor != null) cell.anchor.localPosition = target; }
                     }
-                    // [cung dàn đều] hàng thành/thôi cánh cung → xếp lại lính trong nhóm (dọc cung ↔ khối cols×rows)
-                    if (cell.arcMode != arc) { cell.arcMode = arc; LayoutSprites(cell, row.Groups.Count); }
                     cell.rowSlot = rowSlot;
                 }
             }
@@ -264,7 +241,6 @@ namespace Ctxd.Battle
         private void BuildVisuals(Cell cell, GroupSnapshot g)
         {
             cell.soldiers = g.Soldiers; cell.maxSoldiers = g.MaxSoldiers;
-            cell.arcMode = false;   // sprite mới dựng theo khối; diff kế sẽ dàn cung lại nếu hàng đang CanhCung
             int cols = Mathf.Max(1, g.SpriteCols), srows = Mathf.Max(1, g.SpriteRows);
             cell.cols = cols; cell.srows = srows; cell.capacity = cols * srows;
 
@@ -309,44 +285,6 @@ namespace Ctxd.Battle
             }
             RefreshBar(cell);
 
-            UpdateSorting(cell);
-        }
-
-        /// <summary>
-        /// [cung dàn đều] Xếp lại vị trí lính TRONG nhóm theo chế độ:
-        /// <list type="bullet">
-        /// <item>khối (mặc định): lưới cols×rows như BuildVisuals;</item>
-        /// <item>cung (arcMode): cả HÀNG là MỘT đường cung liền — lính dàn MỘT HÀNG dọc cung, mỗi lính lệch
-        /// parabol theo vị trí TOÀN CỤC của nó trên hàng (không còn khối 3×2 cứng; cụm 3/4/6 đều nối mượt).</item>
-        /// </list>
-        /// </summary>
-        private void LayoutSprites(Cell cell, int groupsInRow)
-        {
-            int n = cell.sprites.Count;
-            if (n == 0) return;
-            float midC = (Mathf.Max(1, groupsInRow) - 1) * 0.5f;
-            float tc = groupsInRow > 1 ? (cell.groupIndex - midC) / Mathf.Max(1f, midC) : 0f;   // t của TÂM nhóm (anchor đã mang bow này)
-            for (int k = 0; k < n; k++)
-            {
-                var uv = cell.sprites[k];
-                if (uv == null) continue;
-                Vector3 ext = uv.spriteRenderer != null && uv.spriteRenderer.sprite != null
-                    ? uv.spriteRenderer.sprite.bounds.extents * cell.scale : Vector3.zero;
-                Vector2 off;
-                if (cell.arcMode && groupsInRow > 0)
-                {
-                    off = _groupAxis * (((k + 0.5f) / n - 0.5f) * 0.92f);                        // dàn ngang kín span nhóm
-                    float u = (cell.groupIndex + (k + 0.5f) / n) / groupsInRow;                  // 0..1 trên CẢ hàng
-                    float t = u * 2f - 1f;
-                    off -= _rowAxis * (_layout.bowDepth * ((1f - t * t) - (1f - tc * tc)));      // hiệu parabol so với anchor
-                }
-                else
-                {
-                    int sc = k % Mathf.Max(1, cell.cols), sr = k / Mathf.Max(1, cell.cols);
-                    off = _spriteCol * (sc - (cell.cols - 1) * 0.5f) + _spriteRow * sr;
-                }
-                uv.transform.localPosition = new Vector3(off.x, off.y + ext.y, 0f);
-            }
             UpdateSorting(cell);
         }
 

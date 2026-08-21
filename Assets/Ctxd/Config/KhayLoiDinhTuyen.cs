@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace Ctxd.Config
 {
@@ -49,7 +49,7 @@ namespace Ctxd.Config
             return TabBanCongCu.Khong;
         }
 
-        /// <summary>Tên trường ở ĐUÔI một đường dẫn: <c>"Generals[0].Skill2.VisualId"</c> → <c>"VisualId"</c>.
+        /// <summary>Tên trường ở ĐUÔI một đường dẫn: <c>"Generals[0].MainTactic.VisualId"</c> → <c>"VisualId"</c>.
         /// Cắt cả phần chỉ số và phần chú trong ngoặc mà bộ soát lỗi hay gắn kèm cho dễ đọc
         /// (<c>"Stages[2](chibich)"</c> → <c>"Stages"</c>). "" khi không có gì để lấy.</summary>
         public static string TenTruongCuoi(string duong)

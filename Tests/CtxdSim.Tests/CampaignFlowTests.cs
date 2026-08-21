@@ -65,6 +65,57 @@ namespace Ctxd.Tests
             }
         }
 
+        /// <summary>
+        /// Chiến pháp khai trong file kịch bản phải đi được TỚI TẬN lúc tướng tung ra.
+        /// <para>Đây là lưới cho lần đổi tên 2026-08-21 (Skill2 → MainTactic). Đổi tên khoá JSON là
+        /// việc rất dễ làm nửa vời: sửa DTO mà quên sửa dữ liệu — hoặc ngược lại — thì Newtonsoft
+        /// không kêu một tiếng nào, nó chỉ lặng lẽ để trường đó null và tướng đứng đánh thường suốt
+        /// trận. Đúng cách con bọ cũ đã sống sót nhiều tháng ở năm bản ghi.</para>
+        /// <para>Test soi DỮ LIỆU THẬT chứ không phải một mẫu tự dựng, vì cái sai nằm ở chỗ khớp
+        /// giữa file và mã, không nằm trong mã.</para>
+        /// </summary>
+        [Fact]
+        public void Chien_Phap_Khai_Trong_File_Phai_Toi_Duoc_Tuong_Ma_Tung()
+        {
+            var dir = ScenarioLoader.ResolveDataDir();
+            int daSoi = 0;
+
+            foreach (var s in ScenarioLoader.ListStages())
+            {
+                var goc = Newtonsoft.Json.Linq.JObject.Parse(
+                    System.IO.File.ReadAllText(System.IO.Path.Combine(dir, s.Id + ".json")));
+                var dto = ScenarioLoader.Load(s.Id);
+
+                foreach (var phe in new[] { "Offense", "Defense" })
+                {
+                    var mang = goc[phe] as Newtonsoft.Json.Linq.JArray;
+                    if (mang == null) continue;
+
+                    for (int i = 0; i < mang.Count; i++)
+                    {
+                        // Chỉ soi tướng CÓ khai chiến pháp trong file — tướng cố tình không có chiêu
+                        // là chuyện khác, không phải việc của test này.
+                        if (mang[i]["MainTactic"] == null) continue;
+                        string id = (string)mang[i]["Id"];
+
+                        var g = (phe == "Offense" ? dto.Offense : dto.Defense)
+                                .FirstOrDefault(x => x.Id == id);
+                        Assert.True(g != null, $"{s.Id}.json: không nạp được tướng '{id}'");
+
+                        var c = g.ToCombatant(phe == "Offense" ? Faction.Offense : Faction.Defense, id);
+                        Assert.True(c.MainTactic != null,
+                            $"{s.Id}.json › {id}: file CÓ khai MainTactic nhưng tới Combatant thì mất — " +
+                            "khoá JSON và DTO đang lệch tên nhau.");
+                        Assert.True(c.UseAble(moraleFull: 0),
+                            $"{s.Id}.json › {id}: có chiến pháp mà vẫn không đủ điều kiện tung.");
+                        daSoi++;
+                    }
+                }
+            }
+
+            Assert.True(daSoi > 0, "không soi được bản ghi nào — test này đang tự lừa mình.");
+        }
+
         // ── difficulty scaling ───────────────────────────────────────────────────
         [Fact]
         public void Difficulty_Scales_Enemy_Troops_Monotonically()

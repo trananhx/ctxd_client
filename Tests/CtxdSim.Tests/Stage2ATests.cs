@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using Xunit;
 using Ctxd.Battle.Sim;
 
@@ -11,11 +11,17 @@ namespace Ctxd.Tests
         static Combatant Unit(TroopType t, Faction f = Faction.Offense)
             => new Combatant { Id = "u", DisplayName = "U", Faction = f, Troop = t, MaxTroops = 1000, Troops = 1000 };
 
-        static Combatant Hero(string id, Faction f, int strategy, TacticSpec skill2, TacticSpec skill1 = null, bool fiveStar = true)
+        /// <paramref name="chainLink"/>: một chiến pháp chỉ cần CÓ MẶT trong sổ đăng ký để
+        /// <c>NextTacticId</c> nối tới được, chứ không phải để tướng tung ra. Trước 2026-08-21 chỗ này
+        /// nhét vào ô "Skill1" — ô đã bỏ. Đường đăng ký còn lại là TacticVariants, và một biến thể
+        /// không khai TerrainTag thì không bao giờ được chọn thay bản chính, nên nó chỉ nằm đó làm
+        /// mắt xích đúng như ý định cũ.
+        static Combatant Hero(string id, Faction f, int strategy, TacticSpec mainTactic, TacticSpec chainLink = null, bool fiveStar = true)
             => new Combatant
             {
                 Id = id, DisplayName = id, Faction = f, Troop = TroopType.KyBinh, MaxTroops = 500000, Rows = 2, FiveStar = fiveStar,
-                Stats = new GeneralStats(100, 80, 100, 80, strategy, 0), Skill1 = skill1, Skill2 = skill2,
+                Stats = new GeneralStats(100, 80, 100, 80, strategy, 0), MainTactic = mainTactic,
+                TacticVariants = chainLink == null ? null : new System.Collections.Generic.List<TacticSpec> { chainLink },
             };
 
         static TacticSpec Dmg(string id, string next = null) => new TacticSpec
@@ -89,7 +95,7 @@ namespace Ctxd.Tests
         [Fact]
         public void BeHold_Only_One_Casts_No_Hold()
         {
-            var def = Hero("def", Faction.Defense, 50, null, fiveStar: false);   // không Skill2 → không cast
+            var def = Hero("def", Faction.Defense, 50, null, fiveStar: false);   // không MainTactic → không cast
             var (r, _, _) = Battle(Hero("off", Faction.Offense, 100, Dmg("s2a")), def);
             var ev = r.StepRound(new TurnInput(Stance.TanCong, cast: true));
             Assert.DoesNotContain(ev, e => e.Type == BattleEventType.TacticHeld);
@@ -100,7 +106,7 @@ namespace Ctxd.Tests
         [Fact]
         public void Chain_Follows_NextTacticId()
         {
-            var off = Hero("off", Faction.Offense, 60, Dmg("link1", next: "link2"), skill1: Dmg("link2"));  // link2 đăng ký qua Skill1
+            var off = Hero("off", Faction.Offense, 60, Dmg("link1", next: "link2"), chainLink: Dmg("link2"));
             var def = Hero("def", Faction.Defense, 50, null, fiveStar: false);
             var (r, _, _) = Battle(off, def);
             var ev = r.StepRound(new TurnInput(Stance.TanCong, cast: true));
@@ -111,7 +117,7 @@ namespace Ctxd.Tests
         [Fact]
         public void Chain_Respects_MaxTacticChain()
         {
-            var off = Hero("off", Faction.Offense, 60, Dmg("link1", next: "link2"), skill1: Dmg("link2"));
+            var off = Hero("off", Faction.Offense, 60, Dmg("link1", next: "link2"), chainLink: Dmg("link2"));
             var def = Hero("def", Faction.Defense, 50, null, fiveStar: false);
             var (r, _, _) = Battle(off, def, new BattleConfig { MaxTacticChain = 1 });   // cấm chuỗi
             var ev = r.StepRound(new TurnInput(Stance.TanCong, cast: true));

@@ -78,10 +78,10 @@ Mỗi facet dưới đây tách **nghiêm** ba tầng: **Ý đồ (đã chốt)*
 
 | Ý đồ (chốt) | Code hiện tại | Đề xuất (chưa có / code gap) |
 |---|---|---|
-| Đơn vị có thể mang **1 chiến pháp** với **castMode** đa dạng: `N-lần` (đánh thường N nhịp rồi xả), hoặc **điều kiện**: đủ nộ 50→100, **giết 1 hàng** (on-kill-row), **mốc HP** bản thân. 🎨 UNIT A "Công thành chiếm đất (4 hàng)", UNIT C "Sư/Thiết Kỵ Vô Song (5 hàng)". | `Combatant.Skill2` (chiến pháp chính) xả khi **đủ nộ**: `moraleReady = actor.Morale >= _cfg.MoraleFull && actor.Skill2 != null` (`BattleRunner.cs:106`), sau xả reset morale. **CHỈ có morale-gate.** | ❓ **code gap**: THIẾU bộ đếm **N-lần**, **on-kill-row**, **self-HP** làm điều kiện xả. Đề xuất `castMode` trong `TacticProgram`. |
+| Đơn vị có thể mang **1 chiến pháp** với **castMode** đa dạng: `N-lần` (đánh thường N nhịp rồi xả), hoặc **điều kiện**: đủ nộ 50→100, **giết 1 hàng** (on-kill-row), **mốc HP** bản thân. 🎨 UNIT A "Công thành chiếm đất (4 hàng)", UNIT C "Sư/Thiết Kỵ Vô Song (5 hàng)". | `Combatant.MainTactic` (chiến pháp chính) xả khi **đủ nộ**: `moraleReady = actor.Morale >= _cfg.MoraleFull && actor.MainTactic != null` (`BattleRunner.cs:106`), sau xả reset morale. **CHỈ có morale-gate.** | ❓ **code gap**: THIẾU bộ đếm **N-lần**, **on-kill-row**, **self-HP** làm điều kiện xả. Đề xuất `castMode` trong `TacticProgram`. |
 
-> [!question] ❓ `Skill1` là dead field
-> `Combatant.Skill1` tồn tại trong code nhưng runner **chỉ đọc `Skill2`** để xả (`BattleRunner.cs:106`, `CastTactic(..., actor.Skill2, ...)`). ⇒ `Skill1` hiện là **dead field**, vai trò chưa xác định (chiến pháp phụ? passive?). Cần chủ dự án làm rõ.
+> [!info] ✅ `Skill1` đã bỏ hẳn — 2026-08-21
+> Ô chiến pháp phụ `Skill1` từng là **dead field** (có trong code, runner không bao giờ xả). Nó đã được **bỏ hẳn**, và `Skill2` đổi tên thành `MainTactic` để cái tên tự nói nó là ô duy nhất được tung ra. Trước đó, 5 bản ghi khai chiêu nhầm vào ô số 1 nên tướng chỉ đánh thường cả trận mà không ai báo — xem [[decisions/main-tactic-single-slot-2026-08-21]]. Chiêu-sĩ-khí-thấp của GDD §3.4, nếu làm, sẽ thiết kế lại từ đầu kèm điều kiện kích hoạt rõ ràng.
 
 ### (7) "Đánh nhiều hàng" — buff hay cứng?
 
@@ -104,7 +104,7 @@ Mỗi facet dưới đây tách **nghiêm** ba tầng: **Ý đồ (đã chốt)*
 
 ## Trường hợp "không có chiến pháp" — UNIT B
 
-🎨 UNIT B ("Nhục Bác Tứ Sĩ lv4") có ô **chiến pháp TRỐNG** — minh hoạ một **đơn vị thuần đòn thường** (chỉ đánh basic, không xả 战法). Trong code, tình huống này = `Combatant.Skill2 == null` ⇒ `moraleReady` luôn false ⇒ luôn `BasicAttack` (`BattleRunner.cs:106,113`).
+🎨 UNIT B ("Nhục Bác Tứ Sĩ lv4") có ô **chiến pháp TRỐNG** — minh hoạ một **đơn vị thuần đòn thường** (chỉ đánh basic, không xả 战法). Trong code, tình huống này = `Combatant.MainTactic == null` ⇒ `moraleReady` luôn false ⇒ luôn `BasicAttack` (`BattleRunner.cs:106,113`).
 
 > [!question] FIX-2 — tương quan, không nhân-quả
 > UNIT B có **Dũng 62 (rất thấp)** VÀ **không có chiến pháp** — đây là **TƯƠNG QUAN quan sát**, KHÔNG phải bằng chứng "Dũng thấp gây mất chiến pháp". Đừng suy ra quan hệ nhân-quả. Xem [[contradictions]].
@@ -122,7 +122,7 @@ UnitEntity {
     TroopType + level;               // binh chủng + bậc sao 4★  (facet 2)
     Formation: List<Row>;            // dạng render = biểu hiện của chính đơn vị (facet 1)
     Stats { 统(Thống); 勇(Dũng); 带兵量(CarryCap) };   // (facet 3,4) — ánh xạ code ❓
-    Tactic { program; castMode; effects[] };          // (facet 6) — castMode ❓ dead-Skill1 ❓
+    Tactic { program; castMode; effects[] };          // (facet 6) — castMode ❓ (Skill1 đã bỏ 2026-08-21)
     List<Talent>;                    // (facet 8) buff % 战力 theo bối cảnh, OffenseOnly ❓
     List<UnitBuff>;                  // vd ExtraRowsHit (facet 7) ❓
 }

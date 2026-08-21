@@ -120,7 +120,7 @@ Thành phần đã có (đều compile sạch runtime + Editor):
 
 **Đã review đối nghịch (workflow 26 agent, 16 lỗi xác nhận) + sửa**: clamp Resilience≤1; 觉醒 cộng địa hình; HUD hết soft-lock khi trận kết thúc lúc chờ input; lunge guard khi field bị destroy; `BattlePresenter.OnDestroy` StopAllCoroutines; cache `Resources.LoadAll`.
 
-**Chưa làm (follow-up)** → [[open-questions]]: Skill1 (kỹ năng sĩ khí thấp) chưa cast; AoE thật sự nhiều mục tiêu (hiện 1v1 tướng nên chỉ scale damage); object pool cho số nổi/hiệu ứng; chọn đội hình/địa hình trước trận; cân bằng số liệu vs game gốc; PvE/bản đồ/nội chính.
+**Chưa làm (follow-up)** → [[open-questions]]: chiêu lúc sĩ khí thấp (ô `Skill1` đã bỏ hẳn 2026-08-21, làm lại thì thiết kế mới — xem [[decisions/main-tactic-single-slot-2026-08-21]]); AoE thật sự nhiều mục tiêu (hiện 1v1 tướng nên chỉ scale damage); object pool cho số nổi/hiệu ứng; chọn đội hình/địa hình trước trận; cân bằng số liệu vs game gốc; PvE/bản đồ/nội chính.
 
 ---
 ## Backlinks

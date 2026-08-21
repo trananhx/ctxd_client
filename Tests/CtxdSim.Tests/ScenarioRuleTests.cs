@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Xunit;
 using Ctxd.Battle.Sim;
 using Ctxd.Battle.Sim.Net;
@@ -35,7 +35,7 @@ namespace Ctxd.Tests
               ""Terrain"": ""Plain"", ""Seed"": 7,
               ""Offense"": [ { ""Id"": ""a"", ""Troop"": ""KyBinh"", ""TroopCapacity"": 6000, ""Rows"": 1,
                  ""Formation"": [[""KyBinh""]],
-                 ""Skill2"": { ""Id"": ""phaxa"", ""Kind"": ""Rule"", ""Program"": [
+                 ""MainTactic"": { ""Id"": ""phaxa"", ""Kind"": ""Rule"", ""Program"": [
                     { ""Scope"": ""EnemyAll"", ""Rows"": ""AllRows"", ""TroopFilter"": [""ChienXa""], ""Action"": ""InstantKill"" } ] } } ],
               ""Defense"": [
                  { ""Id"": ""d0"", ""Troop"": ""ChienXa"", ""TroopCapacity"": 6000, ""Rows"": 1, ""Formation"": [[""ChienXa"", ""CungBinh""]] },

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -115,8 +115,8 @@ namespace Ctxd.Tests
             Assert.True(m.Dirty);
 
             // Sửa bản sao KHÔNG được đụng tới bản gốc — kể cả ở tầng lồng sâu nhất.
-            m.Tuong[1].Obj["Skill2"]["Power"] = 99;
-            Assert.Equal(1.9, (double)m.Tuong[0].Obj["Skill2"]["Power"]);
+            m.Tuong[1].Obj["MainTactic"]["Power"] = 99;
+            Assert.Equal(1.9, (double)m.Tuong[0].Obj["MainTactic"]["Power"]);
         }
 
         [Fact]
@@ -277,13 +277,13 @@ namespace Ctxd.Tests
         public void Tra_Theo_Duong_Cua_Bo_Soat_Loi()
         {
             var m = MoThat("roster.json");
-            Assert.Equal(2, m.ChiSoTheoDuong("Generals[2].Skill2.Power"));
+            Assert.Equal(2, m.ChiSoTheoDuong("Generals[2].MainTactic.Power"));
             Assert.Equal(0, m.ChiSoTheoDuong("Generals[0]"));
             Assert.Equal(-1, m.ChiSoTheoDuong("Formations[0].Cells[1]"));
             Assert.Equal(-1, m.ChiSoTheoDuong(""));
 
             var s = MoThat("stage_khanhvang.json");
-            Assert.Equal(2, s.ChiSoTheoDuong("Defense[1].Skill1.Power"));
+            Assert.Equal(2, s.ChiSoTheoDuong("Defense[1].MainTactic.Power"));
         }
 
         [Fact]

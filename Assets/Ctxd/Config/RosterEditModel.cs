@@ -1,4 +1,4 @@
-// THUẦN C# — không `UnityEngine`, không `UnityEditor`, không `#if`. Mọi luật của tab Tướng nằm ở
+﻿// THUẦN C# — không `UnityEngine`, không `UnityEditor`, không `#if`. Mọi luật của tab Tướng nằm ở
 // đây: mảng nào chứa tướng, nhân bản thế nào, xoá được không, Id mới lấy đâu ra. Trong `OnGUI` thì
 // những thứ đó vĩnh viễn không test được, mà chúng đụng thẳng vào `roster.json` — file có nhiều dữ
 // liệu hơn cả `formations.json`.
@@ -228,7 +228,7 @@ namespace Ctxd.Config
             return -1;
         }
 
-        /// <summary>Chỗ đứng theo đường dẫn của bộ soát lỗi ("Generals[2]", "Defense[0].Skill2.Power").
+        /// <summary>Chỗ đứng theo đường dẫn của bộ soát lỗi ("Generals[2]", "Defense[0].MainTactic.Power").
         /// -1 = đường dẫn không trỏ vào tướng nào của file này.</summary>
         public int ChiSoTheoDuong(string duong)
         {
@@ -428,7 +428,7 @@ namespace Ctxd.Config
         }
 
         /// <summary>Số trong ngoặc ngay sau <paramref name="khoa"/>, vd "Generals[" trong
-        /// "Generals[2].Skill2.Power" → 2. -1 nếu không có.</summary>
+        /// "Generals[2].MainTactic.Power" → 2. -1 nếu không có.</summary>
         static int ChiSoTrongNgoac(string duong, string khoa)
         {
             int i = duong.IndexOf(khoa, StringComparison.Ordinal);

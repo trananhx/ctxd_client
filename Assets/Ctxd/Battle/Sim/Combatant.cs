@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 namespace Ctxd.Battle.Sim
 {
@@ -17,8 +17,13 @@ namespace Ctxd.Battle.Sim
         public System.Collections.Generic.Dictionary<int, double> CounterVsTroop = null;
         public int MaxTroops, Troops, Morale;
         public bool Awakened, FiveStar;
-        public TacticSpec Skill1, Skill2;
-        public System.Collections.Generic.List<TacticSpec> Skill2Variants = null;   // [2C] biến thể chiến pháp theo địa hình
+        /// <summary>Chiến pháp CHÍNH — cái tướng thật sự tung ra. Null = cả trận chỉ đánh thường.
+        /// <para>Tới 2026-08-20 ô này còn tên là "Skill2", và cạnh nó có một ô "Skill1" mà runner
+        /// không bao giờ tung. Hai cái tên đánh số ấy làm người soạn config tưởng khai vào đâu cũng
+        /// được: năm bản ghi khai nhầm vào ô số 1 và tướng đứng đấm suốt trận, không ai báo. Giờ chỉ
+        /// còn MỘT ô, và tên nó nói thẳng nó là cái chính.</para></summary>
+        public TacticSpec MainTactic;
+        public System.Collections.Generic.List<TacticSpec> TacticVariants = null;   // [2C] biến thể chiến pháp theo địa hình
         public int ConfusedTurns;
         public int LuanwuTurns;   // [2A] Loạn Vũ: >0 → sát thương chiến pháp ×LuanwuMult; giảm mỗi hiệp.
         public bool IsPhantom;        // [2D] đơn vị ảo ảnh (quân sao chép)
@@ -42,17 +47,17 @@ namespace Ctxd.Battle.Sim
         public bool Alive => Troops > 0;
         public bool Confused => ConfusedTurns > 0;
 
-        /// <summary>Đủ điều kiện thả 战法 (useAble): đầy nộ + có skill2 + không hỗn loạn.
+        /// <summary>Đủ điều kiện thả 战法 (useAble): đầy nộ + có chiến pháp chính + không hỗn loạn.
         /// NGUỒN-SỰ-THẬT-DUY-NHẤT cho cast-gate (sim, AI, snapshot đều dùng) — tránh hardcode ngưỡng nộ.</summary>
-        public bool UseAble(int moraleFull) => Morale >= moraleFull && Skill2 != null && !Confused;
+        public bool UseAble(int moraleFull) => Morale >= moraleFull && MainTactic != null && !Confused;
 
-        /// <summary>[2C] Chọn biến thể chiến pháp khớp địa hình; không có → bản gốc Skill2.</summary>
-        public TacticSpec Skill2ForTerrain(Terrain terrain)
+        /// <summary>[2C] Chọn biến thể chiến pháp khớp địa hình; không có → bản gốc.</summary>
+        public TacticSpec MainTacticForTerrain(Terrain terrain)
         {
-            if (Skill2Variants != null)
-                foreach (var v in Skill2Variants)
+            if (TacticVariants != null)
+                foreach (var v in TacticVariants)
                     if (v != null && v.TerrainTag.HasValue && v.TerrainTag.Value == terrain) return v;
-            return Skill2;
+            return MainTactic;
         }
 
         /// <summary>First row that still has living soldiers, or null.</summary>
